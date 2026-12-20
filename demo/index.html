@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Oekaki 部品の試しページ</title>
+<link rel="stylesheet" href="../src/core/styles.css">
+<style>
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; font-family: system-ui, sans-serif; }
+#warn { margin: 0; padding: 8px 12px; background: #d4452a; color: #fff; font-size: 14px; }
+#app { flex: 1; min-height: 0; }
+</style>
+</head>
+<body>
+<p id="warn" role="alert" hidden>このブラウザに自動で残せませんでした。ページを閉じる前に「編集用ファイルで保存」してください。</p>
+<div id="app"></div>
+<script src="dist/main.js"></script>
+</body>
+</html>

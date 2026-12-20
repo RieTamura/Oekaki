@@ -1,0 +1,10 @@
+{
+	"id": "oekaki",
+	"name": "Oekaki",
+	"version": "0.0.1",
+	"minAppVersion": "1.13.0",
+	"description": "Draw pictures with watercolor, pencil and layers, and keep them in your vault as PNG images.",
+	"author": "RieTamura",
+	"authorUrl": "https://github.com/RieTamura",
+	"isDesktopOnly": true
+}

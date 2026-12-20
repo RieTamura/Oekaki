@@ -1,0 +1,6 @@
+/* Obsidian の画面に置くときだけの見た目 */
+.oekaki-view.view-content { padding: 0; overflow: hidden; position: relative; }
+.oekaki-view.is-broken .oekaki-editor { display: none; }
+.oekaki-error { padding: var(--size-4-8); max-width: 40em; }
+.oekaki-error p { margin: 0 0 var(--size-4-2); }
+.oekaki-error .oekaki-error-sub { color: var(--text-muted); }

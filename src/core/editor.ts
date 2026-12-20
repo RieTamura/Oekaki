@@ -1,0 +1,871 @@
+// お絵描き部品。vault や Bluesky のことは知らない。
+// 保存・投稿は、この部品を使う側（プラグインや Web アプリ）が受け持つ。
+import { h, setVar, svgEl } from "./dom";
+import { Brush, crop, ctx2d, drawPaper, mk, type Box, type Layer, type Pt, type Stroke } from "./engine";
+import { MAX_LAYERS, OekakiFormatError, FORMAT_VERSION, type OekakiDocument } from "./format";
+import { builtinIcon, type IconName } from "./icons";
+import { mergeSettings, SIZE_MAX, SIZE_MIN, SWATCHES, TOOL_ORDER, TOOLS, type ToolId, type ToolSettings } from "./tools";
+
+export const DEFAULT_WIDTH = 1500;
+export const DEFAULT_HEIGHT = 1000;
+const MAX_UNDO = 40;
+const THUMB_W = 92;
+
+export interface EditorOptions {
+	/** 前回の道具の設定 */
+	settings?: Partial<ToolSettings>;
+	/** 絵が描き変わったとき（自動保存や「未保存」の印に使う） */
+	onChange?: () => void;
+	/** 道具・色・太さなどが変わったとき */
+	onSettingsChange?: (settings: ToolSettings) => void;
+	/** アイコンの描き方を差し替える（Obsidian では setIcon を渡す） */
+	setIcon?: (el: HTMLElement, name: IconName) => void;
+}
+
+type Action =
+	| { t: "px"; L: Layer; box: Box; before: HTMLCanvasElement; after: HTMLCanvasElement }
+	| { t: "multi"; list: Action[] }
+	| { t: "add" | "del"; L: Layer; i: number };
+
+let editorCount = 0;
+
+export class OekakiEditor {
+	/** 部品のいちばん外側 */
+	readonly el: HTMLElement;
+	/** 使う側が「保存」などのボタンを置く場所（上の帯の右側） */
+	readonly actionsEl: HTMLElement;
+
+	private opts: EditorOptions;
+	private S: ToolSettings;
+	private W = DEFAULT_WIDTH;
+	private H = DEFAULT_HEIGHT;
+	private paperTexture = false;
+	private uidBase = `oekaki-${++editorCount}`;
+
+	private layers: Layer[] = [];
+	private active!: Layer;
+	private uid = 0;
+	private undos: Action[] = [];
+	private redos: Action[] = [];
+
+	private stage: HTMLElement;
+	private paper: HTMLCanvasElement;
+	private preview: HTMLCanvasElement;
+	private before: HTMLCanvasElement;
+	private brush: Brush;
+	private cur: HTMLElement;
+	private selA: SVGPathElement;
+	private selB: SVGPathElement;
+	private selSvg: SVGSVGElement;
+	private selDel: HTMLButtonElement;
+	private tipEl: HTMLElement;
+	private toastEl: HTMLElement;
+	private toolBtns = new Map<ToolId, HTMLButtonElement>();
+	private undoBtn: HTMLButtonElement;
+	private redoBtn: HTMLButtonElement;
+	private colorInput: HTMLInputElement;
+	private hexEl: HTMLElement;
+	private swatchBtns: HTMLButtonElement[] = [];
+	private toolNameEl: HTMLElement;
+	private sizeIn: HTMLInputElement;
+	private sizeOut: HTMLOutputElement;
+	private opIn: HTMLInputElement;
+	private opOut: HTMLOutputElement;
+	private opLabel: HTMLElement;
+	private pressIn: HTMLInputElement;
+	private texIn: HTMLInputElement;
+	private layerList: HTMLOListElement;
+	private lopIn: HTMLInputElement;
+	private lopOut: HTMLOutputElement;
+	private lAdd: HTMLButtonElement;
+	private lUp: HTMLButtonElement;
+	private lDown: HTMLButtonElement;
+	private lDel: HTMLButtonElement;
+
+	private stroke: (Stroke & { pid: number }) | null = null;
+	private lasso: { pid: number; pts: Pt[] } | null = null;
+	private sel: { pts: Pt[]; b: Box } | null = null;
+	/** 移動中の絵。base は動かさない部分、float は動かす部分 */
+	private moving: {
+		pid: number; L: Layer; start: Pt; dx: number; dy: number;
+		base: HTMLCanvasElement; float: HTMLCanvasElement; origin: Box; selPts: Pt[] | null;
+	} | null = null;
+	private rect: DOMRect | null = null;
+	private toastTimer = 0;
+	private destroyed = false;
+
+	constructor(parent: HTMLElement, opts: EditorOptions = {}) {
+		this.opts = opts;
+		this.S = mergeSettings(opts.settings);
+
+		const root = (this.el = h("div", { cls: "oekaki-editor", attr: { tabindex: "-1" } }, parent));
+
+		/* 上の帯 */
+		const bar = h("div", { cls: "oekaki-bar" }, root);
+		this.undoBtn = this.textButton(bar, "undo-2", "取り消す", "取り消す（Ctrl+Z）");
+		this.redoBtn = this.textButton(bar, "redo-2", "やり直す", "やり直す（Ctrl+Shift+Z）");
+		this.undoBtn.addEventListener("click", () => this.undo());
+		this.redoBtn.addEventListener("click", () => this.redo());
+		this.actionsEl = h("div", { cls: "oekaki-actions" }, bar);
+
+		const body = h("div", { cls: "oekaki-body" }, root);
+
+		/* 道具 */
+		const tools = h("nav", { cls: "oekaki-tools", attr: { "aria-label": "道具" } }, body);
+		for (const id of TOOL_ORDER) {
+			const t = TOOLS[id];
+			const b = h("button", { cls: "oekaki-tool", attr: { type: "button", title: `${t.name}（${t.key.toUpperCase()}）` } }, tools);
+			this.icon(h("span", { cls: "oekaki-tool-icon" }, b), t.icon);
+			h("span", { text: t.name }, b);
+			b.addEventListener("click", () => this.setTool(id));
+			this.toolBtns.set(id, b);
+		}
+
+		/* キャンバス */
+		const main = h("section", { cls: "oekaki-main" }, body);
+		const box = h("div", { cls: "oekaki-stage-box" }, main);
+		this.stage = h("div", { cls: "oekaki-stage" }, box);
+		this.paper = mk(this.W, this.H);
+		this.paper.className = "oekaki-paper";
+		this.preview = mk(this.W, this.H);
+		this.preview.className = "oekaki-layer oekaki-preview";
+		this.before = mk(this.W, this.H);
+		this.brush = new Brush(this.preview);
+		this.stage.append(this.paper, this.preview);
+		this.selSvg = svgEl("svg", { class: "oekaki-sel", preserveAspectRatio: "none", "aria-hidden": "true" });
+		this.selA = svgEl("path", { class: "oekaki-sel-a" }, this.selSvg);
+		this.selB = svgEl("path", { class: "oekaki-sel-b" }, this.selSvg);
+		this.cur = h("div", { cls: "oekaki-cursor" });
+		this.selDel = h("button", { cls: "oekaki-seldel", text: "囲んだ所を消す", attr: { type: "button" } });
+		this.selDel.hidden = true;
+		this.stage.append(this.selSvg, this.cur, this.selDel);
+		const hint = h("p", { cls: "oekaki-hint" }, main);
+		this.tipEl = h("span", { cls: "oekaki-tip" }, hint);
+		this.toastEl = h("span", { cls: "oekaki-toast", attr: { role: "status" } }, hint);
+
+		/* 右の設定 */
+		const panel = h("aside", { cls: "oekaki-panel" }, body);
+
+		const colorSec = h("div", {}, panel);
+		h("h2", { text: "色" }, colorSec);
+		const colorRow = h("div", { cls: "oekaki-colorrow" }, colorSec);
+		this.colorInput = h("input", { cls: "oekaki-color", attr: { type: "color", "aria-label": "色を選ぶ" } }, colorRow);
+		this.hexEl = h("span", { cls: "oekaki-hex" }, colorRow);
+		const sw = h("div", { cls: "oekaki-swatches" }, colorSec);
+		for (const [name, color] of SWATCHES) {
+			const b = h("button", { cls: "oekaki-swatch", attr: { type: "button", title: name, "aria-label": name, "data-color": color } }, sw);
+			setVar(b, "--oekaki-swatch", color);
+			b.addEventListener("click", () => this.setColor(color));
+			this.swatchBtns.push(b);
+		}
+		this.colorInput.addEventListener("input", () => this.setColor(this.colorInput.value));
+
+		const toolSec = h("div", {}, panel);
+		this.toolNameEl = h("h2", { text: "筆の設定" }, toolSec);
+		[this.sizeIn, this.sizeOut] = this.slider(toolSec, "太さ", SIZE_MIN, SIZE_MAX);
+		let opLabel: HTMLElement;
+		[this.opIn, this.opOut, opLabel] = this.slider(toolSec, "濃さ", 5, 100);
+		this.opLabel = opLabel;
+		this.pressIn = this.checkbox(toolSec, "ペンタブの筆圧を使う");
+		this.texIn = this.checkbox(toolSec, "紙の目を見せる");
+		this.sizeIn.addEventListener("input", () => { this.S.size[this.S.tool] = +this.sizeIn.value; this.sizeOut.value = this.sizeIn.value; });
+		this.opIn.addEventListener("input", () => { this.S.opacity[this.S.tool] = +this.opIn.value; this.opOut.value = this.opIn.value + "%"; });
+		this.sizeIn.addEventListener("change", () => this.settingsChanged());
+		this.opIn.addEventListener("change", () => this.settingsChanged());
+		this.pressIn.addEventListener("change", () => { this.S.pressure = this.pressIn.checked; this.settingsChanged(); });
+		this.texIn.addEventListener("change", () => { this.paperTexture = this.texIn.checked; drawPaper(this.paper, this.paperTexture); this.changed(); });
+
+		const layerSec = h("div", {}, panel);
+		h("h2", { text: "レイヤー（上が手前）" }, layerSec);
+		this.layerList = h("ol", { cls: "oekaki-layers" }, layerSec);
+		[this.lopIn, this.lopOut] = this.slider(layerSec, "透明度", 0, 100);
+		this.lopIn.addEventListener("input", () => {
+			this.active.opacity = +this.lopIn.value / 100;
+			setVar(this.active.canvas, "--oekaki-layer-opacity", this.active.opacity);
+			this.lopOut.value = this.lopIn.value + "%";
+		});
+		this.lopIn.addEventListener("change", () => this.changed());
+		const lb = h("div", { cls: "oekaki-layer-buttons" }, layerSec);
+		this.lAdd = this.iconButton(lb, "plus", "レイヤーを足す");
+		this.lUp = this.iconButton(lb, "arrow-up", "レイヤーを手前へ");
+		this.lDown = this.iconButton(lb, "arrow-down", "レイヤーを奥へ");
+		this.lDel = this.iconButton(lb, "trash-2", "レイヤーを削除");
+		this.lAdd.addEventListener("click", () => this.addLayer());
+		this.lUp.addEventListener("click", () => this.shiftLayer(1));
+		this.lDown.addEventListener("click", () => this.shiftLayer(-1));
+		this.lDel.addEventListener("click", () => this.deleteLayer());
+		const lclear = h("button", { cls: "oekaki-wide", text: "このレイヤーを白紙にする", attr: { type: "button" } }, layerSec);
+		const allclear = h("button", { cls: "oekaki-wide", text: "全部白紙にする", attr: { type: "button" } }, layerSec);
+		lclear.addEventListener("click", () => { this.clearLayers([this.active]); this.notify("白紙にしました（取り消せます）"); });
+		allclear.addEventListener("click", () => { this.clearLayers(this.layers); this.notify("全部白紙にしました（取り消せます）"); });
+
+		this.bindPointer();
+		this.selDel.addEventListener("click", () => this.deleteSel());
+		for (const n of ["pointerdown", "pointermove"]) this.selDel.addEventListener(n, (e) => e.stopPropagation());
+		this.selDel.addEventListener("pointerenter", () => this.cur.classList.remove("is-visible"));
+		// キー操作は、お絵描き画面の中にいるときだけ効かせる
+		root.addEventListener("keydown", (e) => this.onKey(e));
+
+		this.setSize(this.W, this.H);
+		this.pressIn.checked = this.S.pressure;
+		this.setColor(this.S.color, false);
+		this.syncTool();
+		this.newDrawing();
+	}
+
+	/* ================= 使う側から呼ぶもの ================= */
+
+	/** 白紙から描きはじめる */
+	newDrawing(width = DEFAULT_WIDTH, height = DEFAULT_HEIGHT): void {
+		this.setSize(width, height);
+		this.uid = 0;
+		const L = this.newLayer();
+		this.layers = [L];
+		this.active = L;
+		this.paperTexture = false;
+		this.resetAfterLoad();
+	}
+
+	/** 編集用ファイルの中身から続きを描く。読めないときは今の絵を残したまま OekakiFormatError を投げる */
+	async load(doc: OekakiDocument): Promise<void> {
+		const images = await Promise.all(doc.layers.map((L, i) => loadImage(L.image, i + 1)));
+		if (this.destroyed) return;
+		this.setSize(doc.width, doc.height);
+		this.uid = 0;
+		this.layers = doc.layers.map((d, i) => {
+			const L = this.newLayer(d.name);
+			L.visible = d.visible;
+			L.opacity = d.opacity;
+			L.ctx.drawImage(images[i], 0, 0);
+			return L;
+		});
+		this.active = this.layers[Math.min(this.layers.length - 1, Math.max(0, doc.activeLayer))];
+		this.paperTexture = doc.paperTexture;
+		this.resetAfterLoad();
+	}
+
+	/** 編集用ファイルにする中身（レイヤーを残す） */
+	toDocument(): OekakiDocument {
+		return {
+			format: "oekaki",
+			version: FORMAT_VERSION,
+			width: this.W,
+			height: this.H,
+			paperTexture: this.paperTexture,
+			activeLayer: this.layers.indexOf(this.active),
+			layers: this.layers.map((L) => ({
+				name: L.name,
+				visible: L.visible,
+				opacity: L.opacity,
+				image: L.canvas.toDataURL("image/png"),
+			})),
+		};
+	}
+
+	/** 完成画像（見えているレイヤーを1枚にまとめた PNG） */
+	toPNG(): Promise<Blob> {
+		const c = this.composite();
+		return new Promise((ok, ng) => c.toBlob((b) => (b ? ok(b) : ng(new Error("画像を作れませんでした"))), "image/png"));
+	}
+
+	getSettings(): ToolSettings {
+		return structuredClone(this.S);
+	}
+
+	/** 絵の下の帯に、短い知らせを出す */
+	notify(message: string): void {
+		this.toastEl.textContent = message;
+		window.clearTimeout(this.toastTimer);
+		this.toastTimer = window.setTimeout(() => (this.toastEl.textContent = ""), 3500);
+	}
+
+	focus(): void {
+		this.el.focus({ preventScroll: true });
+	}
+
+	undo(): void {
+		if (this.stroke || this.moving) return;
+		const a = this.undos.pop();
+		if (!a) return;
+		this.apply(a, false);
+		this.redos.push(a);
+		this.syncUndo();
+		this.changed();
+	}
+
+	redo(): void {
+		if (this.stroke || this.moving) return;
+		const a = this.redos.pop();
+		if (!a) return;
+		this.apply(a, true);
+		this.undos.push(a);
+		this.syncUndo();
+		this.changed();
+	}
+
+	destroy(): void {
+		this.destroyed = true;
+		window.clearTimeout(this.toastTimer);
+		this.el.remove();
+		this.layers = [];
+		this.undos = [];
+		this.redos = [];
+	}
+
+	/* ================= 画面の部品 ================= */
+
+	private icon(el: HTMLElement, name: IconName) {
+		(this.opts.setIcon ?? builtinIcon)(el, name);
+	}
+
+	private textButton(parent: HTMLElement, icon: IconName, label: string, title: string): HTMLButtonElement {
+		const b = h("button", { cls: "oekaki-textbtn", attr: { type: "button", title } }, parent);
+		this.icon(h("span", { cls: "oekaki-btn-icon" }, b), icon);
+		h("span", { text: label }, b);
+		return b;
+	}
+
+	private iconButton(parent: HTMLElement, icon: IconName, label: string): HTMLButtonElement {
+		const b = h("button", { cls: "oekaki-iconbtn", attr: { type: "button", title: label, "aria-label": label } }, parent);
+		this.icon(b, icon);
+		return b;
+	}
+
+	private slider(parent: HTMLElement, label: string, min: number, max: number): [HTMLInputElement, HTMLOutputElement, HTMLElement] {
+		const id = `${this.uidBase}-${label}`;
+		const row = h("div", { cls: "oekaki-slider" }, parent);
+		const l = h("label", { text: label, attr: { for: id } }, row);
+		const input = h("input", { attr: { type: "range", id, min: String(min), max: String(max) } }, row);
+		const out = h("output", { attr: { for: id } }, row);
+		return [input, out, l];
+	}
+
+	private checkbox(parent: HTMLElement, label: string): HTMLInputElement {
+		const l = h("label", { cls: "oekaki-check" }, parent);
+		const input = h("input", { attr: { type: "checkbox" } }, l);
+		l.append(label);
+		return input;
+	}
+
+	private setSize(w: number, h: number) {
+		this.W = w;
+		this.H = h;
+		for (const c of [this.paper, this.preview, this.before]) { c.width = w; c.height = h; }
+		this.selSvg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+		setVar(this.el, "--oekaki-aspect", w / h);
+	}
+
+	private resetAfterLoad() {
+		this.texIn.checked = this.paperTexture;
+		drawPaper(this.paper, this.paperTexture);
+		this.undos = [];
+		this.redos = [];
+		this.stroke = null;
+		this.lasso = null;
+		this.clearSel();
+		this.mount();
+		this.syncUndo();
+	}
+
+	private changed() {
+		this.opts.onChange?.();
+	}
+
+	private settingsChanged() {
+		this.opts.onSettingsChange?.(this.getSettings());
+	}
+
+	/* ================= 色と道具 ================= */
+
+	private setColor(c: string, notify = true) {
+		c = c.toLowerCase();
+		this.S.color = c;
+		this.colorInput.value = c;
+		this.hexEl.textContent = c;
+		for (const b of this.swatchBtns) b.setAttribute("aria-pressed", String(b.dataset.color === c));
+		if (notify) this.settingsChanged();
+	}
+
+	private setTool(t: ToolId) {
+		this.S.tool = t;
+		this.syncTool();
+		this.settingsChanged();
+	}
+
+	private syncTool() {
+		const t = this.S.tool, T = TOOLS[t];
+		for (const [id, b] of this.toolBtns) b.setAttribute("aria-pressed", String(id === t));
+		this.toolNameEl.textContent = T.name + "の設定";
+		this.tipEl.textContent = T.tip;
+		if (t !== "lasso" && t !== "move") this.clearSel();
+		this.stage.classList.toggle("is-move", t === "move");
+		const off = t === "pick" || t === "lasso" || t === "move";
+		this.sizeIn.disabled = this.opIn.disabled = off;
+		this.sizeIn.value = String(this.S.size[t]);
+		this.sizeOut.value = String(this.S.size[t]);
+		this.opIn.value = String(this.S.opacity[t]);
+		this.opOut.value = this.S.opacity[t] + "%";
+		this.opLabel.textContent = t === "eraser" || t === "blur" ? "強さ" : "濃さ";
+	}
+
+	/* ================= レイヤー ================= */
+
+	private newLayer(name?: string): Layer {
+		const id = ++this.uid;
+		const canvas = mk(this.W, this.H);
+		canvas.className = "oekaki-layer";
+		return { id, name: name || "レイヤー" + id, canvas, ctx: ctx2d(canvas), visible: true, opacity: 1 };
+	}
+
+	/** キャンバスとレイヤーの一覧を、今の状態に合わせて作り直す */
+	private mount() {
+		this.placeCanvases();
+		this.renderLayers();
+	}
+
+	/** レイヤーのキャンバスを、重なり順どおりに並べ直す */
+	private placeCanvases() {
+		const frag = document.createDocumentFragment();
+		frag.append(this.paper);
+		for (const L of this.layers) {
+			setVar(L.canvas, "--oekaki-layer-opacity", L.opacity);
+			L.canvas.classList.toggle("is-hidden", !L.visible);
+			frag.append(L.canvas);
+			if (L === this.active) frag.append(this.preview);
+		}
+		frag.append(this.selSvg, this.cur, this.selDel);
+		this.stage.replaceChildren(frag);
+	}
+
+	private renderLayers() {
+		// 作り直す前に、どのボタンにフォーカスがあったかを覚えておく（キー操作が効かなくならないように）
+		const focused = document.activeElement;
+		const keep = focused instanceof HTMLElement && this.layerList.contains(focused)
+			? { id: focused.closest("li")?.dataset.layer, cls: focused.classList.contains("oekaki-eye") ? "oekaki-eye" : "oekaki-layer-name" }
+			: null;
+		const items = [...this.layers].reverse().map((L) => {
+			const li = h("li", { cls: "oekaki-layer-row", attr: { "data-layer": String(L.id) } });
+			li.classList.toggle("is-active", L === this.active);
+			li.classList.toggle("is-hidden", !L.visible);
+			const label = L.visible ? "かくす" : "見せる";
+			const eye = h("button", { cls: "oekaki-eye", attr: { type: "button", title: label, "aria-label": `${L.name}を${label}` } }, li);
+			this.icon(eye, L.visible ? "eye" : "eye-off");
+			eye.addEventListener("click", () => { L.visible = !L.visible; this.mount(); this.changed(); });
+			const nm = h("button", {
+				cls: "oekaki-layer-name",
+				text: L.name,
+				attr: { type: "button", "aria-pressed": String(L === this.active), title: "ダブルクリック（または F2）で名前を変える" },
+			}, li);
+			nm.addEventListener("click", () => this.selectLayer(L));
+			nm.addEventListener("dblclick", () => this.startRename(L, nm));
+			nm.addEventListener("keydown", (e) => {
+				if (e.key === "F2") { e.preventDefault(); e.stopPropagation(); this.startRename(L, nm); }
+			});
+			const th = mk(THUMB_W, Math.round((THUMB_W * this.H) / this.W));
+			th.className = "oekaki-thumb";
+			li.append(th);
+			L.thumb = th;
+			this.thumb(L);
+			return li;
+		});
+		this.layerList.replaceChildren(...items);
+		if (keep) {
+			const again = this.layerList.querySelector<HTMLElement>(`li[data-layer="${keep.id}"] .${keep.cls}`);
+			(again ?? this.el).focus({ preventScroll: true });
+		}
+		this.syncLayerUI();
+	}
+
+	/** 選ぶレイヤーを変える。一覧は作り直さない（ダブルクリックを受け取れるように） */
+	private selectLayer(L: Layer) {
+		if (this.active === L) return;
+		this.active = L;
+		this.placeCanvases();
+		for (const li of Array.from(this.layerList.children) as HTMLElement[]) {
+			const on = li.dataset.layer === String(L.id);
+			li.classList.toggle("is-active", on);
+			li.querySelector(".oekaki-layer-name")?.setAttribute("aria-pressed", String(on));
+		}
+		this.syncLayerUI();
+	}
+
+	/** 名前のボタンを入力欄に変えて、その場で名前を変える */
+	private startRename(L: Layer, nm: HTMLButtonElement) {
+		const input = h("input", { cls: "oekaki-layer-input", attr: { type: "text", maxlength: "40", "aria-label": "レイヤーの名前" } });
+		input.value = L.name;
+		let done = false;
+		const finish = (commit: boolean) => {
+			if (done) return;
+			done = true;
+			const v = input.value.trim();
+			if (commit && v && v !== L.name) {
+				L.name = v;
+				this.changed();
+			}
+			this.renderLayers();
+			this.layerList.querySelector<HTMLElement>(`li[data-layer="${L.id}"] .oekaki-layer-name`)?.focus({ preventScroll: true });
+		};
+		input.addEventListener("keydown", (e) => {
+			e.stopPropagation();
+			if (e.key === "Enter") { e.preventDefault(); finish(true); }
+			else if (e.key === "Escape") { e.preventDefault(); finish(false); }
+		});
+		input.addEventListener("blur", () => finish(true));
+		nm.replaceWith(input);
+		input.focus();
+		input.select();
+	}
+
+	private thumb(L: Layer) {
+		if (!L.thumb) return;
+		const x = ctx2d(L.thumb);
+		x.clearRect(0, 0, L.thumb.width, L.thumb.height);
+		x.drawImage(L.canvas, 0, 0, L.thumb.width, L.thumb.height);
+	}
+
+	private syncLayerUI() {
+		const v = Math.round(this.active.opacity * 100);
+		this.lopIn.value = String(v);
+		this.lopOut.value = v + "%";
+		const i = this.layers.indexOf(this.active);
+		this.lUp.disabled = i === this.layers.length - 1;
+		this.lDown.disabled = i === 0;
+		this.lDel.disabled = this.layers.length < 2;
+		this.lAdd.disabled = this.layers.length >= MAX_LAYERS;
+		// 押したボタンが使えなくなったら、フォーカスを部品に戻す
+		const f = document.activeElement;
+		if (f instanceof HTMLButtonElement && f.disabled && this.el.contains(f)) this.focus();
+	}
+
+	private addLayer() {
+		if (this.layers.length >= MAX_LAYERS) return;
+		const L = this.newLayer(), i = this.layers.indexOf(this.active) + 1;
+		this.layers.splice(i, 0, L);
+		this.active = L;
+		this.push({ t: "add", L, i });
+		this.mount();
+		this.changed();
+	}
+
+	private deleteLayer() {
+		if (this.layers.length < 2) return;
+		const L = this.active, i = this.layers.indexOf(L);
+		this.layers.splice(i, 1);
+		this.active = this.layers[Math.max(0, i - 1)];
+		this.push({ t: "del", L, i });
+		this.mount();
+		this.changed();
+		this.notify(L.name + "を削除しました（取り消せます）");
+	}
+
+	private shiftLayer(d: number) {
+		const i = this.layers.indexOf(this.active), j = i + d;
+		if (j < 0 || j >= this.layers.length) return;
+		[this.layers[i], this.layers[j]] = [this.layers[j], this.layers[i]];
+		this.mount();
+		this.changed();
+	}
+
+	private clearLayers(list: Layer[]) {
+		const full: Box = { x: 0, y: 0, w: this.W, h: this.H };
+		const items: Action[] = list.map((L) => ({ t: "px", L, box: full, before: crop(L.canvas, full), after: mk(this.W, this.H) }));
+		for (const L of list) { L.ctx.clearRect(0, 0, this.W, this.H); this.thumb(L); }
+		this.push({ t: "multi", list: items });
+		this.changed();
+	}
+
+	private composite(): HTMLCanvasElement {
+		const c = mk(this.W, this.H), x = ctx2d(c);
+		x.drawImage(this.paper, 0, 0);
+		for (const L of this.layers) if (L.visible) { x.globalAlpha = L.opacity; x.drawImage(L.canvas, 0, 0); }
+		x.globalAlpha = 1;
+		return c;
+	}
+
+	/* ================= 取り消し ================= */
+
+	private push(a: Action) {
+		this.undos.push(a);
+		if (this.undos.length > MAX_UNDO) this.undos.shift();
+		this.redos = [];
+		this.syncUndo();
+	}
+
+	private apply(a: Action, forward: boolean) {
+		if (a.t === "px") {
+			const b = a.box;
+			a.L.ctx.clearRect(b.x, b.y, b.w, b.h);
+			a.L.ctx.drawImage(forward ? a.after : a.before, b.x, b.y);
+			this.thumb(a.L);
+		} else if (a.t === "multi") {
+			for (const e of a.list) this.apply(e, forward);
+		} else {
+			const add = (a.t === "add") === forward;
+			if (add) {
+				this.layers.splice(a.i, 0, a.L);
+				this.active = a.L;
+			} else {
+				this.layers.splice(this.layers.indexOf(a.L), 1);
+				if (this.active === a.L) this.active = this.layers[Math.max(0, a.i - 1)];
+			}
+			this.mount();
+		}
+	}
+
+	private syncUndo() {
+		this.undoBtn.disabled = !this.undos.length;
+		this.redoBtn.disabled = !this.redos.length;
+	}
+
+	/* ================= ペン・マウスの操作 ================= */
+
+	private pt(e: PointerEvent): Pt {
+		const r = (this.rect ??= this.stage.getBoundingClientRect());
+		const pen = e.pointerType === "pen";
+		return {
+			x: ((e.clientX - r.left) * this.W) / r.width,
+			y: ((e.clientY - r.top) * this.H) / r.height,
+			p: pen ? (e.pressure > 0 ? e.pressure : 0.5) : 1,
+		};
+	}
+
+	private bindPointer() {
+		const stage = this.stage;
+		stage.addEventListener("pointerdown", (e) => {
+			if (this.stroke || this.lasso || this.moving || (e.pointerType === "mouse" && e.button !== 0) || !e.isPrimary) return;
+			e.preventDefault();
+			this.focus();
+			this.rect = stage.getBoundingClientRect();
+			const p = this.pt(e);
+			if (this.S.tool === "pick" || e.altKey) { this.pick(p); return; }
+			if (this.S.tool === "lasso") {
+				stage.setPointerCapture(e.pointerId);
+				this.clearSel();
+				this.lasso = { pid: e.pointerId, pts: [p] };
+				return;
+			}
+			if (this.S.tool === "move") {
+				if (!this.active.visible) { this.notify("かくしているレイヤーは動かせません"); return; }
+				stage.setPointerCapture(e.pointerId);
+				this.beginMove(e.pointerId, p);
+				return;
+			}
+			if (!this.active.visible) { this.notify("かくしているレイヤーには描けません"); return; }
+			stage.setPointerCapture(e.pointerId);
+			const bx = ctx2d(this.before);
+			bx.clearRect(0, 0, this.W, this.H);
+			bx.drawImage(this.active.canvas, 0, 0);
+			const t = this.S.tool;
+			const s = this.brush.begin(this.active, t, { color: this.S.color, size: this.S.size[t], op: this.S.opacity[t] / 100 }, p, e.pointerType === "pen" && this.S.pressure);
+			setVar(this.preview, "--oekaki-layer-opacity", s.previewOpacity);
+			this.stroke = { ...s, pid: e.pointerId };
+		});
+		stage.addEventListener("pointermove", (e) => {
+			this.showCur(e);
+			const evs = (e.getCoalescedEvents?.() ?? []).length ? e.getCoalescedEvents() : [e];
+			if (this.lasso && e.pointerId === this.lasso.pid) {
+				for (const x of evs) this.lasso.pts.push(this.pt(x));
+				this.drawSel(this.lasso.pts, false);
+				return;
+			}
+			if (this.moving && e.pointerId === this.moving.pid) { this.dragMove(this.pt(e)); return; }
+			if (!this.stroke || e.pointerId !== this.stroke.pid) return;
+			for (const x of evs) this.brush.move(this.stroke, this.pt(x));
+		});
+		const end = (e: PointerEvent) => {
+			if (this.lasso && e.pointerId === this.lasso.pid) {
+				const pts = this.lasso.pts;
+				this.lasso = null;
+				if (e.type === "pointercancel") this.clearSel(); else this.setSel(pts);
+				return;
+			}
+			if (this.moving && e.pointerId === this.moving.pid) { this.endMove(e.type === "pointercancel"); return; }
+			if (!this.stroke || e.pointerId !== this.stroke.pid) return;
+			const s = this.stroke;
+			this.stroke = null;
+			const b = this.brush.finish(s);
+			setVar(this.preview, "--oekaki-layer-opacity", 1);
+			this.thumb(s.L);
+			this.push({ t: "px", L: s.L, box: b, before: crop(this.before, b), after: crop(s.L.canvas, b) });
+			this.changed();
+		};
+		stage.addEventListener("pointerup", end);
+		stage.addEventListener("pointercancel", end);
+		stage.addEventListener("pointerleave", () => this.cur.classList.remove("is-visible"));
+		stage.addEventListener("contextmenu", (e) => e.preventDefault());
+	}
+
+	private showCur(e: PointerEvent) {
+		if (e.pointerType === "touch" || this.S.tool === "move") { this.cur.classList.remove("is-visible"); return; }
+		const r = this.stage.getBoundingClientRect();
+		if (!this.stroke) this.rect = r;
+		const dot = this.S.tool === "pick" || this.S.tool === "lasso";
+		const d = dot ? 6 : Math.max(4, (this.S.size[this.S.tool] * r.width) / this.W);
+		this.cur.classList.add("is-visible");
+		this.cur.classList.toggle("is-dot", dot);
+		setVar(this.cur, "--oekaki-cur-size", d + "px");
+		setVar(this.cur, "--oekaki-cur-x", e.clientX - r.left + "px");
+		setVar(this.cur, "--oekaki-cur-y", e.clientY - r.top + "px");
+	}
+
+	private pick(p: Pt) {
+		const x = Math.max(0, Math.min(this.W - 1, p.x | 0)), y = Math.max(0, Math.min(this.H - 1, p.y | 0));
+		const c = mk(1, 1), t = ctx2d(c);
+		t.drawImage(this.paper, x, y, 1, 1, 0, 0, 1, 1);
+		for (const L of this.layers) if (L.visible) { t.globalAlpha = L.opacity; t.drawImage(L.canvas, x, y, 1, 1, 0, 0, 1, 1); }
+		const d = t.getImageData(0, 0, 1, 1).data;
+		this.setColor("#" + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, "0")).join(""));
+	}
+
+	/* ================= 投げ縄（囲んで消す） ================= */
+
+	private drawSel(pts: Pt[], close: boolean) {
+		const d = pts.length > 1 ? "M" + pts.map((q) => q.x.toFixed(1) + " " + q.y.toFixed(1)).join("L") + (close ? "Z" : "") : "";
+		this.selA.setAttribute("d", d);
+		this.selB.setAttribute("d", d);
+	}
+
+	private clearSel() {
+		this.sel = null;
+		this.drawSel([], false);
+		this.selDel.hidden = true;
+	}
+
+	private setSel(pts: Pt[]) {
+		const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
+		const x = Math.max(0, Math.floor(Math.min(...xs))), y = Math.max(0, Math.floor(Math.min(...ys)));
+		const x2 = Math.min(this.W, Math.ceil(Math.max(...xs))), y2 = Math.min(this.H, Math.ceil(Math.max(...ys)));
+		if (pts.length < 3 || x2 - x < 4 || y2 - y < 4) { this.clearSel(); return; }
+		this.sel = { pts, b: { x, y, w: x2 - x, h: y2 - y } };
+		this.drawSel(pts, true);
+		this.selDel.hidden = false;
+	}
+
+	private deleteSel() {
+		if (!this.sel || this.lasso) return;
+		const L = this.active, b = this.sel.b;
+		if (!L.visible) { this.notify("かくしているレイヤーは消せません"); return; }
+		const path = selPath(this.sel.pts);
+		const old = crop(L.canvas, b), m = crop(L.canvas, b), mx = ctx2d(m);
+		mx.globalCompositeOperation = "destination-in";
+		mx.translate(-b.x, -b.y);
+		mx.fill(path);
+		const d = mx.getImageData(0, 0, b.w, b.h).data;
+		let any = false;
+		for (let i = 3; i < d.length; i += 4) if (d[i]) { any = true; break; }
+		if (!any) { this.notify(`「${L.name}」のこの場所には何もありません。ほかのレイヤーを選んでみてください`); return; }
+		L.ctx.save();
+		L.ctx.globalAlpha = 1;
+		L.ctx.fillStyle = "#000";
+		L.ctx.globalCompositeOperation = "destination-out";
+		L.ctx.fill(path);
+		L.ctx.restore();
+		this.push({ t: "px", L, box: b, before: old, after: crop(L.canvas, b) });
+		this.thumb(L);
+		this.clearSel();
+		this.changed();
+		this.notify(`「${L.name}」の囲んだ所を消しました（取り消せます）`);
+	}
+
+	/* ================= 移動 ================= */
+
+	private beginMove(pid: number, p: Pt) {
+		const L = this.active, W = this.W, H = this.H, full: Box = { x: 0, y: 0, w: W, h: H };
+		const bx = ctx2d(this.before);
+		bx.clearRect(0, 0, W, H);
+		bx.drawImage(L.canvas, 0, 0);
+		const base = crop(L.canvas, full), b = ctx2d(base);
+		let float: HTMLCanvasElement, origin: Box;
+		if (this.sel) {
+			// 囲んだ所だけを切り抜いて動かす
+			const path = selPath(this.sel.pts);
+			origin = this.sel.b;
+			float = crop(L.canvas, origin);
+			const f = ctx2d(float);
+			f.globalCompositeOperation = "destination-in";
+			f.translate(-origin.x, -origin.y);
+			f.fill(path);
+			b.globalCompositeOperation = "destination-out";
+			b.fill(path);
+		} else {
+			// レイヤー全体を動かす
+			origin = full;
+			float = crop(L.canvas, full);
+			b.clearRect(0, 0, W, H);
+		}
+		this.moving = { pid, L, start: p, dx: 0, dy: 0, base, float, origin, selPts: this.sel?.pts ?? null };
+		this.selDel.hidden = true;
+	}
+
+	private dragMove(p: Pt) {
+		const m = this.moving!;
+		m.dx = Math.round(p.x - m.start.x);
+		m.dy = Math.round(p.y - m.start.y);
+		const c = m.L.ctx;
+		c.clearRect(0, 0, this.W, this.H);
+		c.drawImage(m.base, 0, 0);
+		c.drawImage(m.float, m.origin.x + m.dx, m.origin.y + m.dy);
+		if (m.selPts) this.drawSel(m.selPts.map((q) => ({ ...q, x: q.x + m.dx, y: q.y + m.dy })), true);
+	}
+
+	private endMove(cancel: boolean) {
+		const m = this.moving!;
+		this.moving = null;
+		const L = m.L;
+		if (cancel || (m.dx === 0 && m.dy === 0)) {
+			// 動かさなかったときは、元の絵にそのまま戻す
+			L.ctx.clearRect(0, 0, this.W, this.H);
+			L.ctx.drawImage(this.before, 0, 0);
+			if (m.selPts) this.setSel(m.selPts);
+			return;
+		}
+		// 元の場所と動かした先を合わせた範囲を、取り消し用に残す
+		const o = m.origin;
+		const x = Math.max(0, Math.min(o.x, o.x + m.dx)), y = Math.max(0, Math.min(o.y, o.y + m.dy));
+		const x2 = Math.min(this.W, Math.max(o.x + o.w, o.x + o.w + m.dx)), y2 = Math.min(this.H, Math.max(o.y + o.h, o.y + o.h + m.dy));
+		const box: Box = { x, y, w: Math.max(1, x2 - x), h: Math.max(1, y2 - y) };
+		this.push({ t: "px", L, box, before: crop(this.before, box), after: crop(L.canvas, box) });
+		this.thumb(L);
+		if (m.selPts) this.setSel(m.selPts.map((q) => ({ ...q, x: q.x + m.dx, y: q.y + m.dy })));
+		this.changed();
+	}
+
+	/* ================= キー操作 ================= */
+
+	private onKey(e: KeyboardEvent) {
+		const target = e.target as HTMLElement;
+		if (target.matches("input[type=color],input[type=text],textarea")) return;
+		const k = e.key.toLowerCase();
+		const handled = () => { e.preventDefault(); e.stopPropagation(); };
+		if ((e.ctrlKey || e.metaKey) && k === "z") { handled(); if (e.shiftKey) this.redo(); else this.undo(); return; }
+		if ((e.ctrlKey || e.metaKey) && k === "y") { handled(); this.redo(); return; }
+		if (e.ctrlKey || e.metaKey || e.altKey) return;
+		if (k === "delete" || k === "backspace") { if (this.sel) { handled(); this.deleteSel(); } return; }
+		if (k === "escape") { if (this.sel && !this.lasso) { handled(); this.clearSel(); } return; }
+		const t = TOOL_ORDER.find((n) => TOOLS[n].key === k);
+		if (t) { handled(); this.setTool(t); return; }
+		if (k === "[" || k === "]") {
+			handled();
+			const up = k === "]", cur = this.S.size[this.S.tool];
+			this.S.size[this.S.tool] = Math.max(SIZE_MIN, Math.min(SIZE_MAX, Math.round(cur * (up ? 1.2 : 1 / 1.2)) + (up ? 1 : 0)));
+			this.syncTool();
+			this.settingsChanged();
+		}
+	}
+}
+
+function selPath(pts: Pt[]): Path2D {
+	const path = new Path2D();
+	pts.forEach((q, i) => (i ? path.lineTo(q.x, q.y) : path.moveTo(q.x, q.y)));
+	path.closePath();
+	return path;
+}
+
+function loadImage(src: string, n: number): Promise<HTMLImageElement> {
+	return new Promise((ok, ng) => {
+		const im = new Image();
+		im.onload = () => ok(im);
+		im.onerror = () => ng(new OekakiFormatError(`${n}枚目のレイヤーの画像を読めませんでした。`));
+		im.src = src;
+	});
+}

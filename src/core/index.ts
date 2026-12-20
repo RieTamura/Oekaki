@@ -1,0 +1,14 @@
+// お絵描き部品の入口。プラグインと Web アプリは、ここから読み込む。
+export { OekakiEditor, DEFAULT_WIDTH, DEFAULT_HEIGHT, type EditorOptions } from "./editor";
+export {
+	parseDocument,
+	serializeDocument,
+	OekakiFormatError,
+	FILE_EXTENSION,
+	FORMAT_VERSION,
+	MAX_LAYERS,
+	type OekakiDocument,
+	type OekakiLayerData,
+} from "./format";
+export { mergeSettings, DEFAULT_SETTINGS, type ToolSettings, type ToolId } from "./tools";
+export type { IconName } from "./icons";
