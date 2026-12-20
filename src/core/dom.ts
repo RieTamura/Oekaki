@@ -8,14 +8,15 @@ interface ElOptions {
 
 export function h<K extends keyof HTMLElementTagNameMap>(
 	tag: K,
-	opts: ElOptions = {},
-	parent?: HTMLElement,
+	opts: ElOptions,
+	parent: Element,
 ): HTMLElementTagNameMap[K] {
-	const el = document.createElement(tag);
+	// 親と同じ window の document で作り、親に入れる（Obsidian で別ウィンドウに出したときも正しく動くように）
+	const el = parent.ownerDocument.createElement(tag);
 	if (opts.cls) el.className = opts.cls;
 	if (opts.text !== undefined) el.textContent = opts.text;
 	if (opts.attr) for (const [k, v] of Object.entries(opts.attr)) el.setAttribute(k, v);
-	if (parent) parent.appendChild(el);
+	parent.appendChild(el);
 	return el;
 }
 

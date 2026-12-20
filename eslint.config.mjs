@@ -51,11 +51,4 @@ export default [
 			"@typescript-eslint/no-unsafe-return": "warn",
 		},
 	},
-	{
-		// 部品は Web アプリでも使うため、Obsidian にしかない createEl などは使えない
-		files: ["src/core/**/*.ts"],
-		rules: {
-			"obsidianmd/prefer-create-el": "off",
-		},
-	},
 ];

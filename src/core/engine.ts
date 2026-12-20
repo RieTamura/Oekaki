@@ -15,8 +15,16 @@ export interface Layer {
 export interface Pt { x: number; y: number; /** 筆圧 0〜1 */ p: number }
 export interface Box { x: number; y: number; w: number; h: number }
 
+let canvasDoc: Document | null = null;
+
+/** キャンバスを作る document を決める（部品を置く画面の document。Obsidian の別ウィンドウにも対応するため） */
+export function useDocument(doc: Document): void {
+	canvasDoc = doc;
+}
+
 export function mk(w: number, h: number): HTMLCanvasElement {
-	const c = document.createElement("canvas");
+	if (!canvasDoc) throw new Error("useDocument() を先に呼んでください");
+	const c = canvasDoc.createElement("canvas");
 	c.width = w;
 	c.height = h;
 	return c;

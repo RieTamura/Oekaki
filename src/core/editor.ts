@@ -1,7 +1,7 @@
 // お絵描き部品。vault や Bluesky のことは知らない。
 // 保存・投稿は、この部品を使う側（プラグインや Web アプリ）が受け持つ。
 import { h, setVar, svgEl } from "./dom";
-import { Brush, crop, ctx2d, drawPaper, mk, type Box, type Layer, type Pt, type Stroke } from "./engine";
+import { Brush, crop, ctx2d, drawPaper, mk, useDocument, type Box, type Layer, type Pt, type Stroke } from "./engine";
 import { MAX_LAYERS, OekakiFormatError, FORMAT_VERSION, type OekakiDocument } from "./format";
 import { builtinIcon, type IconName } from "./icons";
 import { mergeSettings, SIZE_MAX, SIZE_MIN, SWATCHES, TOOL_ORDER, TOOLS, type ToolId, type ToolSettings } from "./tools";
@@ -97,6 +97,7 @@ export class OekakiEditor {
 	constructor(parent: HTMLElement, opts: EditorOptions = {}) {
 		this.opts = opts;
 		this.S = mergeSettings(opts.settings);
+		useDocument(parent.ownerDocument);
 
 		const root = (this.el = h("div", { cls: "oekaki-editor", attr: { tabindex: "-1" } }, parent));
 
@@ -135,8 +136,8 @@ export class OekakiEditor {
 		this.selSvg = svgEl("svg", { class: "oekaki-sel", preserveAspectRatio: "none", "aria-hidden": "true" }, this.stage);
 		this.selA = svgEl("path", { class: "oekaki-sel-a" }, this.selSvg);
 		this.selB = svgEl("path", { class: "oekaki-sel-b" }, this.selSvg);
-		this.cur = h("div", { cls: "oekaki-cursor" });
-		this.selDel = h("button", { cls: "oekaki-seldel", text: "囲んだ所を消す", attr: { type: "button" } });
+		this.cur = h("div", { cls: "oekaki-cursor" }, this.stage);
+		this.selDel = h("button", { cls: "oekaki-seldel", text: "囲んだ所を消す", attr: { type: "button" } }, this.stage);
 		this.selDel.hidden = true;
 		this.stage.append(this.selSvg, this.cur, this.selDel);
 		const hint = h("p", { cls: "oekaki-hint" }, main);
@@ -425,7 +426,7 @@ export class OekakiEditor {
 
 	/** レイヤーのキャンバスを、重なり順どおりに並べ直す */
 	private placeCanvases() {
-		const frag = document.createDocumentFragment();
+		const frag = this.stage.ownerDocument.createDocumentFragment();
 		frag.append(this.paper);
 		for (const L of this.layers) {
 			setVar(L.canvas, "--oekaki-layer-opacity", L.opacity);
@@ -444,7 +445,7 @@ export class OekakiEditor {
 			? { id: focused.closest("li")?.getAttribute("data-layer"), cls: focused.classList.contains("oekaki-eye") ? "oekaki-eye" : "oekaki-layer-name" }
 			: null;
 		const items = [...this.layers].reverse().map((L) => {
-			const li = h("li", { cls: "oekaki-layer-row", attr: { "data-layer": String(L.id) } });
+			const li = h("li", { cls: "oekaki-layer-row", attr: { "data-layer": String(L.id) } }, this.layerList);
 			li.classList.toggle("is-active", L === this.active);
 			li.classList.toggle("is-hidden", !L.visible);
 			const label = L.visible ? "かくす" : "見せる";
@@ -491,7 +492,7 @@ export class OekakiEditor {
 
 	/** 名前のボタンを入力欄に変えて、その場で名前を変える */
 	private startRename(L: Layer, nm: HTMLButtonElement) {
-		const input = h("input", { cls: "oekaki-layer-input", attr: { type: "text", maxlength: "40", "aria-label": "レイヤーの名前" } });
+		const input = h("input", { cls: "oekaki-layer-input", attr: { type: "text", maxlength: "40", "aria-label": "レイヤーの名前" } }, nm.parentElement ?? this.layerList);
 		input.value = L.name;
 		let done = false;
 		const finish = (commit: boolean) => {
