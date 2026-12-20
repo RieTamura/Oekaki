@@ -160,3 +160,6 @@ PNGの中にレイヤーのデータを埋め込む案もありましたが、�
   - SOURCE CODE：審査はリポジトリの TypeScript を全部見るため、試しページ（demo）の書き方と、部品が `document.createElement` を使う所が引っかかった → 部品は置く画面の document で要素を作るようにし、demo も審査のルールに合わせた。手元の lint も demo・test まで広げた。
   - CSS LINT：`!important` → 「囲んだ所を消す」ボタンだけにクラスを重ねて効かせる形にした。
 - 直したものを 0.1.1 として出し直す（release.yml も Node.js 22・新しい actions に）。
+- 2026-12-20：0.1.1 を公開（Latest）。0.1.1（commit `05af080`）の自動レビューは Completed。リリースの証明・ネットワーク・保管庫の書き込み・依存関係・難読化なし・ビルドの再現はすべて Pass、CSS の警告も消えた。残った警告は SOURCE CODE の「createEl を使って」（prefer-create-el）だけ。
+  - 審査は `createElement` の呼び出しを書き方によらず知らせる。部品（src/core）と demo は Web アプリでも使うので、Obsidian にしかない `createEl` は使えない。別ウィンドウ対応（警告の目的）は、置く画面の document で作る形で満たしている。
+  - 警告を消すには部品を別のリポジトリ（npm パッケージなど）に分ける必要がある。段階4で部品の置き場所を決めるときに一緒に考える。
