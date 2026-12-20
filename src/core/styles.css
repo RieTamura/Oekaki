@@ -26,7 +26,8 @@
 .oekaki-editor *,
 .oekaki-editor *::before,
 .oekaki-editor *::after { box-sizing: border-box; min-width: 0; }
-.oekaki-editor [hidden] { display: none !important; }
+/* 「囲んだ所を消す」は使わないときかくす（Obsidian のボタンの display より強く効くよう、クラスを重ねる） */
+.oekaki-editor .oekaki-seldel[hidden] { display: none; }
 
 .oekaki-editor button {
 	font: inherit;
