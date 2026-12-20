@@ -6,5 +6,5 @@
 	"description": "Draw pictures with watercolor, pencil and layers, and keep them in your vault as PNG images.",
 	"author": "RieTamura",
 	"authorUrl": "https://github.com/RieTamura",
-	"isDesktopOnly": true
+	"isDesktopOnly": false
 }

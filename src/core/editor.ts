@@ -693,6 +693,15 @@ export class OekakiEditor {
 		stage.addEventListener("pointercancel", end);
 		stage.addEventListener("pointerleave", () => this.cur.classList.remove("is-visible"));
 		stage.addEventListener("contextmenu", (e) => e.preventDefault());
+		// スマホで指を動かしたとき、画面のスクロールや、まわりの画面の操作（Obsidian の横のメニューを
+		// 開くスワイプなど）にならないよう、キャンバスの上の指の動きは外に伝えない
+		const keepTouch = (e: TouchEvent) => {
+			e.stopPropagation();
+			if (e.cancelable && e.type === "touchmove") e.preventDefault();
+		};
+		for (const n of ["touchstart", "touchmove", "touchend", "touchcancel"] as const) {
+			stage.addEventListener(n, keepTouch, { passive: false });
+		}
 	}
 
 	private showCur(e: PointerEvent) {
