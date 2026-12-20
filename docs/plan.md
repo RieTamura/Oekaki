@@ -171,3 +171,4 @@ PNGの中にレイヤーのデータを埋め込む案もありましたが、�
 - 「Blueskyに投稿」ボタン：Post To Bluesky が入っていてオンのときだけ出す。PNG を「画像で保存」と同じように保存し（上書きの確認も同じ）、その PNG を添付して Post To Bluesky の投稿画面を開く。プラグイン同士をつなぐ公式の仕組みはないので、`app.plugins` から探して、`openPostModal` があるか確かめてから使う。
 - createEl の警告をなくす：部品は自分では要素を作らず、使う側から作り方（`dom`）を受け取る。プラグインは Obsidian の `createEl`・`createFragment` を渡す。これで部品のコードから `createElement` がなくなった。Web アプリを作るときは、ブラウザの作り方を渡せばよい。
 - 試しページ（demo/）は、Obsidian の外で動かすため `createElement` が要る。審査がリポジトリの TypeScript を全部読むので、git から外して手元だけで使う。
+- 2026-12-20：emdash-test / ob-main で「Blueskyに投稿」から、Oekaki で描いた絵を実際に投稿できた。0.2.0 として出す。
