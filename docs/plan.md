@@ -156,3 +156,7 @@ PNGの中にレイヤーのデータを埋め込む案もありましたが、�
 - 2026-12-20：タグ `0.1.0`（commit `ae83187`）を送り、GitHub Actions がビルド来歴の証明つきでドラフトのリリースを作成。説明（日本語・英語）を入れて公開した（Latest）。
 - 2026-12-20：community.obsidian.md に登録した（Owner は自分）。登録は下書き（draft mode）で、まだ一般には見えない。0.1.0（commit `ae83187`）の自動レビューは「Pending」。結果が出たら、問題がなければ「Publish」を押して公開する。
 - 次の版でやること：リリースの仕組み（release.yml）が使う Node.js 20 が古いと注意が出たので、新しくする。
+- 2026-12-20：0.1.0（commit `ae83187`）の自動レビューは Completed。リリースの証明・ネットワーク・保管庫の書き込み・依存関係・難読化なし・ビルドの再現はすべて Pass。警告は2種類。
+  - SOURCE CODE：審査はリポジトリの TypeScript を全部見るため、試しページ（demo）の書き方と、部品が `document.createElement` を使う所が引っかかった → 部品は置く画面の document で要素を作るようにし、demo も審査のルールに合わせた。手元の lint も demo・test まで広げた。
+  - CSS LINT：`!important` → 「囲んだ所を消す」ボタンだけにクラスを重ねて効かせる形にした。
+- 直したものを 0.1.1 として出し直す（release.yml も Node.js 22・新しい actions に）。
