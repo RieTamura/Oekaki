@@ -1,6 +1,7 @@
 node_modules
 /main.js
-demo/dist
+# 試しページ（部品をブラウザだけで動かす）は手元だけで使う。Obsidian の審査はリポジトリの TypeScript を全部読むため
+demo/
 *.map
 data.json
 .DS_Store

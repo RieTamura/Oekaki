@@ -1,7 +1,7 @@
 // お絵描き部品。vault や Bluesky のことは知らない。
 // 保存・投稿は、この部品を使う側（プラグインや Web アプリ）が受け持つ。
-import { h, setVar, svgEl } from "./dom";
-import { Brush, crop, ctx2d, drawPaper, mk, useDocument, type Box, type Layer, type Pt, type Stroke } from "./engine";
+import { dom, h, setVar, svgEl, useDom, type DomFactory } from "./dom";
+import { Brush, crop, ctx2d, drawPaper, mk, type Box, type Layer, type Pt, type Stroke } from "./engine";
 import { MAX_LAYERS, OekakiFormatError, FORMAT_VERSION, type OekakiDocument } from "./format";
 import { builtinIcon, type IconName } from "./icons";
 import { mergeSettings, SIZE_MAX, SIZE_MIN, SWATCHES, TOOL_ORDER, TOOLS, type ToolId, type ToolSettings } from "./tools";
@@ -12,6 +12,8 @@ const MAX_UNDO = 40;
 const THUMB_W = 92;
 
 export interface EditorOptions {
+	/** 要素の作り方（Obsidian では createEl などを渡す） */
+	dom: DomFactory;
 	/** 前回の道具の設定 */
 	settings?: Partial<ToolSettings>;
 	/** 絵が描き変わったとき（自動保存や「未保存」の印に使う） */
@@ -94,10 +96,10 @@ export class OekakiEditor {
 	private toastTimer = 0;
 	private destroyed = false;
 
-	constructor(parent: HTMLElement, opts: EditorOptions = {}) {
+	constructor(parent: HTMLElement, opts: EditorOptions) {
 		this.opts = opts;
 		this.S = mergeSettings(opts.settings);
-		useDocument(parent.ownerDocument);
+		useDom(opts.dom);
 
 		const root = (this.el = h("div", { cls: "oekaki-editor", attr: { tabindex: "-1" } }, parent));
 
@@ -426,7 +428,7 @@ export class OekakiEditor {
 
 	/** レイヤーのキャンバスを、重なり順どおりに並べ直す */
 	private placeCanvases() {
-		const frag = this.stage.ownerDocument.createDocumentFragment();
+		const frag = dom().fragment();
 		frag.append(this.paper);
 		for (const L of this.layers) {
 			setVar(L.canvas, "--oekaki-layer-opacity", L.opacity);

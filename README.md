@@ -14,6 +14,7 @@ Draw pictures in Obsidian with watercolor, pencil and layers, and keep them in y
 - **Pen pressure**: line width and darkness follow pen pressure (not yet tested with a real pen tablet or Apple Pencil)
 - **Keep drawing later**: each drawing is saved as an `.oekaki` file that keeps its layers, so you can open it again and continue
 - **PNG export**: save the finished picture as a PNG next to the drawing, to embed in notes or share
+- **Post to Bluesky**: if the [Post To Bluesky](https://github.com/RieTamura/Post-To-Bluesky) plugin is installed and enabled, `Blueskyに投稿` (Post to Bluesky) saves the PNG and opens its post window with the picture attached
 - **Desktop and phone**: works on desktop and on iPhone. Tablets should work too, but have not been tested on a real device
 
 ## Usage
@@ -24,6 +25,7 @@ Draw pictures in Obsidian with watercolor, pencil and layers, and keep them in y
 3. Click `画像で保存` (Save as image) to save a PNG with the same name, in the same folder.
    If a PNG with that name already exists, you are asked whether to overwrite it, save with another name, or cancel.
 4. Click an `.oekaki` file at any time to continue drawing.
+5. If Post To Bluesky is enabled, click `Blueskyに投稿` (Post to Bluesky) to save the PNG and open the post window with it attached. Nothing is posted until you post from that window.
 
 ### Keyboard shortcuts
 
@@ -53,7 +55,7 @@ Oekaki never overwrites an `.oekaki` file it cannot read; it shows the reason in
 
 ## Privacy
 
-Oekaki works entirely inside your vault. It does not connect to the internet and does not send any data.
+Oekaki works entirely inside your vault. It does not connect to the internet and does not send any data. Posting to Bluesky is done by the Post To Bluesky plugin, only when you post from its window.
 
 ## Installation
 

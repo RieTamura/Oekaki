@@ -3,6 +3,7 @@ import { OekakiEditor, OekakiFormatError, parseDocument, serializeDocument } fro
 import type OekakiPlugin from "./main";
 import { askOverwrite } from "./overwrite-modal";
 import { availablePath, errorText, joinPath } from "./paths";
+import { findPostToBluesky } from "./post-to-bluesky";
 
 export const VIEW_TYPE = "oekaki-view";
 
@@ -49,6 +50,11 @@ export class OekakiView extends TextFileView {
 		if (this.editor) return this.editor;
 		this.contentEl.addClass("oekaki-view");
 		const editor = new OekakiEditor(this.contentEl, {
+			dom: {
+				el: (tag, parent) => parent.createEl(tag),
+				canvas: () => createEl("canvas"),
+				fragment: () => createFragment(),
+			},
 			settings: this.plugin.settings.tools,
 			onChange: () => {
 				if (this.state === "ready") this.requestSave();
@@ -58,6 +64,14 @@ export class OekakiView extends TextFileView {
 		});
 		const png = editor.actionsEl.createEl("button", { text: "画像で保存", attr: { type: "button", title: "完成画像（PNG）を、同じフォルダに保存します" } });
 		png.addEventListener("click", () => void this.savePng());
+		// Post To Bluesky が入っているときだけ、投稿のボタンを出す
+		if (findPostToBluesky(this.app)) {
+			const post = editor.actionsEl.createEl("button", {
+				text: "Blueskyに投稿",
+				attr: { type: "button", title: "画像（PNG）を保存して、Post To Bluesky の投稿画面に添付します" },
+			});
+			post.addEventListener("click", () => void this.postToBluesky());
+		}
 		this.editor = editor;
 		return editor;
 	}
@@ -125,11 +139,27 @@ export class OekakiView extends TextFileView {
 		this.errorEl.createEl("p", { text: "ファイルを守るため、このファイルには何も書き込みません。", cls: "oekaki-error-sub" });
 	}
 
-	/** 見えているレイヤーを1枚にまとめた PNG を、.oekaki と同じフォルダに保存する */
-	private async savePng(): Promise<void> {
+	/** 画像を保存して、Post To Bluesky の投稿画面に添付して開く */
+	private async postToBluesky(): Promise<void> {
+		const ptb = findPostToBluesky(this.app);
+		if (!ptb) {
+			new Notice("Post To Bluesky が見つかりません。インストールしてオンにしてください");
+			return;
+		}
+		const png = await this.savePng();
+		if (!png) return;
+		try {
+			ptb.openPostModal("", null, [png]);
+		} catch (e) {
+			new Notice("Post To Bluesky の投稿画面を開けませんでした：" + errorText(e), 0);
+		}
+	}
+
+	/** 見えているレイヤーを1枚にまとめた PNG を、.oekaki と同じフォルダに保存する。保存した画像を返す */
+	private async savePng(): Promise<TFile | null> {
 		const file = this.file;
 		const editor = this.editor;
-		if (!file || !editor || this.state !== "ready") return;
+		if (!file || !editor || this.state !== "ready") return null;
 		try {
 			const data = await (await editor.toPNG()).arrayBuffer();
 			const folder = file.parent?.path ?? "";
@@ -137,18 +167,25 @@ export class OekakiView extends TextFileView {
 			const existing = this.app.vault.getAbstractFileByPath(path);
 			if (existing instanceof TFile && !this.pngApproved) {
 				const choice = await askOverwrite(this.app, path);
-				if (choice === "cancel") return;
+				if (choice === "cancel") return null;
 				if (choice === "rename") path = availablePath(this.app, folder, file.basename, "png");
 				else this.pngApproved = true;
 			} else if (existing && !(existing instanceof TFile)) {
 				path = availablePath(this.app, folder, file.basename, "png");
 			}
 			const target = this.app.vault.getAbstractFileByPath(path);
-			if (target instanceof TFile) await this.app.vault.modifyBinary(target, data);
-			else await this.app.vault.createBinary(path, data);
+			let saved: TFile;
+			if (target instanceof TFile) {
+				await this.app.vault.modifyBinary(target, data);
+				saved = target;
+			} else {
+				saved = await this.app.vault.createBinary(path, data);
+			}
 			new Notice(`「${path}」を保存しました`);
+			return saved;
 		} catch (e) {
 			new Notice("画像を保存できませんでした：" + errorText(e), 0);
+			return null;
 		}
 	}
 }
