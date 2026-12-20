@@ -132,7 +132,7 @@ export class OekakiEditor {
 		this.before = mk(this.W, this.H);
 		this.brush = new Brush(this.preview);
 		this.stage.append(this.paper, this.preview);
-		this.selSvg = svgEl("svg", { class: "oekaki-sel", preserveAspectRatio: "none", "aria-hidden": "true" });
+		this.selSvg = svgEl("svg", { class: "oekaki-sel", preserveAspectRatio: "none", "aria-hidden": "true" }, this.stage);
 		this.selA = svgEl("path", { class: "oekaki-sel-a" }, this.selSvg);
 		this.selB = svgEl("path", { class: "oekaki-sel-b" }, this.selSvg);
 		this.cur = h("div", { cls: "oekaki-cursor" });
@@ -439,9 +439,9 @@ export class OekakiEditor {
 
 	private renderLayers() {
 		// 作り直す前に、どのボタンにフォーカスがあったかを覚えておく（キー操作が効かなくならないように）
-		const focused = document.activeElement;
-		const keep = focused instanceof HTMLElement && this.layerList.contains(focused)
-			? { id: focused.closest("li")?.dataset.layer, cls: focused.classList.contains("oekaki-eye") ? "oekaki-eye" : "oekaki-layer-name" }
+		const focused = this.el.ownerDocument.activeElement;
+		const keep = focused && this.layerList.contains(focused)
+			? { id: focused.closest("li")?.getAttribute("data-layer"), cls: focused.classList.contains("oekaki-eye") ? "oekaki-eye" : "oekaki-layer-name" }
 			: null;
 		const items = [...this.layers].reverse().map((L) => {
 			const li = h("li", { cls: "oekaki-layer-row", attr: { "data-layer": String(L.id) } });
@@ -533,8 +533,8 @@ export class OekakiEditor {
 		this.lDel.disabled = this.layers.length < 2;
 		this.lAdd.disabled = this.layers.length >= MAX_LAYERS;
 		// 押したボタンが使えなくなったら、フォーカスを部品に戻す
-		const f = document.activeElement;
-		if (f instanceof HTMLButtonElement && f.disabled && this.el.contains(f)) this.focus();
+		const f = this.el.ownerDocument.activeElement;
+		if (f && this.el.contains(f) && f.matches("button:disabled")) this.focus();
 	}
 
 	private addLayer() {

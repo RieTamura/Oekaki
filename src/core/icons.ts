@@ -55,7 +55,7 @@ const SHAPES: Record<IconName, Shape[]> = {
 
 /** 部品に入っているアイコンを el の中に描く（中身は入れ替える） */
 export function builtinIcon(el: HTMLElement, name: IconName): void {
-	const svg = svgEl("svg", { viewBox: "0 0 24 24", class: "oekaki-icon", "aria-hidden": "true" });
+	const svg = svgEl("svg", { viewBox: "0 0 24 24", class: "oekaki-icon", "aria-hidden": "true" }, el);
 	for (const [tag, attr] of SHAPES[name]) svgEl(tag, attr, svg);
 	el.replaceChildren(svg);
 }

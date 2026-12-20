@@ -23,12 +23,13 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 
 export function svgEl<K extends keyof SVGElementTagNameMap>(
 	tag: K,
-	attr: Record<string, string> = {},
-	parent?: Element,
+	attr: Record<string, string>,
+	parent: Element,
 ): SVGElementTagNameMap[K] {
-	const el = document.createElementNS(SVG_NS, tag);
+	// 親と同じ window の document で作る（Obsidian で別ウィンドウに出したときも正しく動くように）
+	const el = parent.ownerDocument.createElementNS(SVG_NS, tag);
 	for (const [k, v] of Object.entries(attr)) el.setAttribute(k, v);
-	if (parent) parent.appendChild(el);
+	parent.appendChild(el);
 	return el;
 }
 
