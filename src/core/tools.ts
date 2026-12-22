@@ -3,11 +3,9 @@ import type { IconName } from "./icons";
 export type ToolId = "pen" | "pencil" | "water" | "air" | "blur" | "eraser" | "lasso" | "move" | "pick";
 
 export interface ToolDef {
-	name: string;
 	/** キーボードで選ぶときのキー */
 	key: string;
 	icon: IconName;
-	tip: string;
 	/** 筆の跡を置く間隔（太さに対する割合）。描かない道具にはない */
 	spacing?: number;
 	/** 一筆を下書き用のキャンバスにためてから、最後にまとめて描く */
@@ -15,15 +13,15 @@ export interface ToolDef {
 }
 
 export const TOOLS: Record<ToolId, ToolDef> = {
-	pen: { name: "ペン", key: "1", icon: "pen", spacing: 0.12, buffered: true, tip: "くっきりした線。筆圧で太さが変わります。" },
-	pencil: { name: "鉛筆", key: "2", icon: "pencil", spacing: 0.25, buffered: true, tip: "紙の目に沿ってかすれる線。軽く描くと薄くなります。" },
-	water: { name: "水彩", key: "3", icon: "droplet", spacing: 0.2, buffered: true, tip: "ペンを離すと、色がにじんでふちが少し濃くなります。重ねると深い色に。" },
-	air: { name: "エアブラシ", key: "4", icon: "spray-can", spacing: 0.12, tip: "ふんわり吹きつけます。同じ所を何度もなぞると濃くなります。" },
-	blur: { name: "ぼかし", key: "5", icon: "circle-dashed", spacing: 0.3, tip: "なぞったところの色がなじみます。境目をやわらかくするのに。" },
-	eraser: { name: "消しゴム", key: "e", icon: "eraser", spacing: 0.15, tip: "選んでいるレイヤーだけを消します。濃さを下げると薄く消せます。" },
-	lasso: { name: "投げ縄", key: "l", icon: "lasso", tip: "消したい所をぐるっと囲んで、Deleteキーか「囲んだ所を消す」で消せます。選んでいるレイヤーだけが消えます。「移動」で動かすこともできます。" },
-	move: { name: "移動", key: "v", icon: "move", tip: "ドラッグすると、選んでいるレイヤーの絵が動きます。先に投げ縄で囲むと、囲んだ所だけが動きます。" },
-	pick: { name: "スポイト", key: "i", icon: "pipette", tip: "絵の色をクリックすると、その色を使えます（Altを押しながらでも）。" },
+	pen: { key: "1", icon: "pen", spacing: 0.12, buffered: true },
+	pencil: { key: "2", icon: "pencil", spacing: 0.25, buffered: true },
+	water: { key: "3", icon: "droplet", spacing: 0.2, buffered: true },
+	air: { key: "4", icon: "spray-can", spacing: 0.12 },
+	blur: { key: "5", icon: "circle-dashed", spacing: 0.3 },
+	eraser: { key: "e", icon: "eraser", spacing: 0.15 },
+	lasso: { key: "l", icon: "lasso" },
+	move: { key: "v", icon: "move" },
+	pick: { key: "i", icon: "pipette" },
 };
 
 export const TOOL_ORDER = Object.keys(TOOLS) as ToolId[];
@@ -49,9 +47,10 @@ export const DEFAULT_SETTINGS: ToolSettings = {
 export const SIZE_MIN = 1;
 export const SIZE_MAX = 240;
 
-export const SWATCHES: [name: string, color: string][] = [
-	["空", "#7fb2de"], ["群青", "#2e4f8f"], ["夕焼け", "#ee8c5a"], ["桜", "#ecaab9"], ["菜の花", "#e9cd4f"], ["黄土", "#c69a4b"],
-	["若葉", "#93c35e"], ["深緑", "#2f6b40"], ["土", "#7a5434"], ["遠い山", "#7d92b4"], ["灰", "#8a8b90"], ["墨", "#262423"],
+/** 色見本。名前は i18n.ts の swatches にある（同じ並び） */
+export const SWATCHES: string[] = [
+	"#7fb2de", "#2e4f8f", "#ee8c5a", "#ecaab9", "#e9cd4f", "#c69a4b",
+	"#93c35e", "#2f6b40", "#7a5434", "#7d92b4", "#8a8b90", "#262423",
 ];
 
 /** 保存してあった設定を、今の道具の形に合わせて読み込む（足りない所は初期値） */

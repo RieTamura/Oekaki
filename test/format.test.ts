@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_LAYERS, OekakiFormatError, parseDocument, serializeDocument, type OekakiDocument } from "../src/core/format";
+import { setLocale } from "../src/core/i18n";
 
 const PNG = "data:image/png;base64,iVBORw0KGgo=";
 
@@ -46,5 +47,21 @@ describe("編集用ファイル", () => {
 		expect(d.activeLayer).toBe(0);
 		expect(d.paperTexture).toBe(false);
 		expect(d.layers[0]).toEqual({ name: "レイヤー1", visible: true, opacity: 1, image: PNG });
+	});
+});
+
+describe("言葉", () => {
+	it("日本語以外の Obsidian では、英語で断る", () => {
+		setLocale("en");
+		try {
+			expect(() => parseDocument('{"format":"other"}')).toThrow("This is not an Oekaki drawing file");
+		} finally {
+			setLocale("ja");
+		}
+	});
+
+	it("日本語の Obsidian では、日本語で断る", () => {
+		setLocale("ja");
+		expect(() => parseDocument('{"format":"other"}')).toThrow("Oekaki の編集用ファイルではありません");
 	});
 });

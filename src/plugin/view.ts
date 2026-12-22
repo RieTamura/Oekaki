@@ -1,5 +1,5 @@
 import { Notice, TextFileView, TFile, WorkspaceLeaf, setIcon } from "obsidian";
-import { OekakiEditor, OekakiFormatError, parseDocument, serializeDocument } from "../core";
+import { OekakiEditor, OekakiFormatError, parseDocument, serializeDocument, t } from "../core";
 import type OekakiPlugin from "./main";
 import { askOverwrite } from "./overwrite-modal";
 import { availablePath, errorText, joinPath } from "./paths";
@@ -62,13 +62,13 @@ export class OekakiView extends TextFileView {
 			onSettingsChange: (s) => this.plugin.saveToolSettings(s),
 			setIcon: (el, name) => setIcon(el, name),
 		});
-		const png = editor.actionsEl.createEl("button", { text: "画像で保存", attr: { type: "button", title: "完成画像（PNG）を、同じフォルダに保存します" } });
+		const png = editor.actionsEl.createEl("button", { text: t().savePng, attr: { type: "button", title: t().savePngTitle } });
 		png.addEventListener("click", () => void this.savePng());
 		// Post To Bluesky が入っているときだけ、投稿のボタンを出す
 		if (findPostToBluesky(this.app)) {
 			const post = editor.actionsEl.createEl("button", {
-				text: "Blueskyに投稿",
-				attr: { type: "button", title: "画像（PNG）を保存して、Post To Bluesky の投稿画面に添付します" },
+				text: t().postToBluesky,
+				attr: { type: "button", title: t().postToBlueskyTitle },
 			});
 			post.addEventListener("click", () => void this.postToBluesky());
 		}
@@ -125,7 +125,7 @@ export class OekakiView extends TextFileView {
 
 	private fail(e: unknown) {
 		this.state = "broken";
-		const message = e instanceof OekakiFormatError ? e.message : "この絵を開けませんでした：" + errorText(e);
+		const message = e instanceof OekakiFormatError ? e.message : t().openFailed(errorText(e));
 		this.showError(message);
 	}
 
@@ -136,14 +136,14 @@ export class OekakiView extends TextFileView {
 		if (message === null) return;
 		this.errorEl = this.contentEl.createDiv({ cls: "oekaki-error" });
 		this.errorEl.createEl("p", { text: message });
-		this.errorEl.createEl("p", { text: "ファイルを守るため、このファイルには何も書き込みません。", cls: "oekaki-error-sub" });
+		this.errorEl.createEl("p", { text: t().fileProtected, cls: "oekaki-error-sub" });
 	}
 
 	/** 画像を保存して、Post To Bluesky の投稿画面に添付して開く */
 	private async postToBluesky(): Promise<void> {
 		const ptb = findPostToBluesky(this.app);
 		if (!ptb) {
-			new Notice("Post To Bluesky が見つかりません。インストールしてオンにしてください");
+			new Notice(t().ptbMissing);
 			return;
 		}
 		const png = await this.savePng();
@@ -151,7 +151,7 @@ export class OekakiView extends TextFileView {
 		try {
 			ptb.openPostModal("", null, [png]);
 		} catch (e) {
-			new Notice("Post To Bluesky の投稿画面を開けませんでした：" + errorText(e), 0);
+			new Notice(t().ptbFailed(errorText(e)), 0);
 		}
 	}
 
@@ -181,10 +181,10 @@ export class OekakiView extends TextFileView {
 			} else {
 				saved = await this.app.vault.createBinary(path, data);
 			}
-			new Notice(`「${path}」を保存しました`);
+			new Notice(t().saved(path));
 			return saved;
 		} catch (e) {
-			new Notice("画像を保存できませんでした：" + errorText(e), 0);
+			new Notice(t().saveFailed(errorText(e)), 0);
 			return null;
 		}
 	}

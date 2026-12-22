@@ -1,5 +1,6 @@
 // 筆の動きと紙。試作ページの描き心地をそのまま移したもの。画面の部品には触らない。
 import { dom } from "./dom";
+import { t } from "./i18n";
 import { TOOLS, type ToolId } from "./tools";
 
 export interface Layer {
@@ -25,7 +26,7 @@ export function mk(w: number, h: number): HTMLCanvasElement {
 
 export function ctx2d(c: HTMLCanvasElement): CanvasRenderingContext2D {
 	const x = c.getContext("2d");
-	if (!x) throw new Error("このブラウザではキャンバスが使えません");
+	if (!x) throw new Error(t().noCanvas);
 	return x;
 }
 
@@ -117,7 +118,7 @@ function pencilPat(ctx: CanvasRenderingContext2D, col: string): CanvasPattern {
 		x.globalCompositeOperation = "destination-in";
 		x.drawImage(getGrains().pencil, 0, 0);
 		pat = ctx.createPattern(c, "repeat") ?? undefined;
-		if (!pat) throw new Error("鉛筆の模様を作れませんでした");
+		if (!pat) throw new Error(t().pencilFailed);
 		tints.set(col, pat);
 	}
 	return pat;

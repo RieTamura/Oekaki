@@ -1,5 +1,5 @@
 import { App, PluginSettingTab, normalizePath, type SettingDefinitionItem } from "obsidian";
-import type { ToolSettings } from "../core";
+import { t, type ToolSettings } from "../core";
 import type OekakiPlugin from "./main";
 
 export interface OekakiPluginSettings {
@@ -21,8 +21,8 @@ export class OekakiSettingTab extends PluginSettingTab {
 	getSettingDefinitions(): SettingDefinitionItem[] {
 		return [
 			{
-				name: "絵を保存するフォルダ",
-				desc: "新しい絵の編集用ファイル（.oekaki）を作る場所です。「画像で保存」した PNG も、同じフォルダにできます。空にすると vault のいちばん上に作ります。",
+				name: t().folderSetting,
+				desc: t().folderSettingDesc,
 				aliases: ["folder", "保存先"],
 				control: { type: "folder", key: "folder", placeholder: "Oekaki" },
 			},

@@ -1,6 +1,8 @@
 // 編集用ファイル（.oekaki）の形。レイヤーを1枚ずつ PNG で残す。
 // 画面やキャンバスには触らないので、テストからもそのまま使える。
 
+import { t } from "./i18n";
+
 export const FILE_EXTENSION = "oekaki";
 export const FORMAT_VERSION = 1;
 export const MAX_LAYERS = 8;
@@ -47,34 +49,34 @@ export function parseDocument(text: string): OekakiDocument {
 	try {
 		raw = JSON.parse(text);
 	} catch {
-		throw new OekakiFormatError("編集用ファイルを読めませんでした。ファイルが壊れているかもしれません。");
+		throw new OekakiFormatError(t().fileBroken);
 	}
 	if (!isObject(raw) || raw.format !== "oekaki") {
-		throw new OekakiFormatError("Oekaki の編集用ファイルではありません。");
+		throw new OekakiFormatError(t().notOekaki);
 	}
 	if (typeof raw.version !== "number" || !Number.isInteger(raw.version) || raw.version < 1) {
-		throw new OekakiFormatError("編集用ファイルの版が読み取れません。");
+		throw new OekakiFormatError(t().badVersion);
 	}
 	if (raw.version > FORMAT_VERSION) {
-		throw new OekakiFormatError("新しい版の Oekaki で作られたファイルです。Oekaki を更新してから開いてください。");
+		throw new OekakiFormatError(t().newerVersion);
 	}
 	const width = raw.width, height = raw.height;
 	if (!isSide(width) || !isSide(height)) {
-		throw new OekakiFormatError("絵の大きさが読み取れません。");
+		throw new OekakiFormatError(t().badSize);
 	}
 	const layers = raw.layers;
 	if (!Array.isArray(layers) || layers.length < 1 || layers.length > MAX_LAYERS) {
-		throw new OekakiFormatError(`レイヤーの数が正しくありません（1〜${MAX_LAYERS}枚）。`);
+		throw new OekakiFormatError(t().badLayerCount(MAX_LAYERS));
 	}
 	const parsed: OekakiLayerData[] = layers.map((L, i) => {
 		const n = i + 1;
-		if (!isObject(L)) throw new OekakiFormatError(`${n}枚目のレイヤーが読み取れません。`);
+		if (!isObject(L)) throw new OekakiFormatError(t().badLayer(n));
 		if (typeof L.image !== "string" || !L.image.startsWith(PNG_PREFIX)) {
-			throw new OekakiFormatError(`${n}枚目のレイヤーの画像が読み取れません。`);
+			throw new OekakiFormatError(t().badLayerImage(n));
 		}
 		const opacity = typeof L.opacity === "number" && isFinite(L.opacity) ? Math.min(1, Math.max(0, L.opacity)) : 1;
 		return {
-			name: typeof L.name === "string" && L.name.trim() ? L.name : `レイヤー${n}`,
+			name: typeof L.name === "string" && L.name.trim() ? L.name : t().layerName(n),
 			visible: typeof L.visible === "boolean" ? L.visible : true,
 			opacity,
 			image: L.image,

@@ -3,6 +3,7 @@
 import { dom, h, setVar, svgEl, useDom, type DomFactory } from "./dom";
 import { Brush, crop, ctx2d, drawPaper, mk, type Box, type Layer, type Pt, type Stroke } from "./engine";
 import { MAX_LAYERS, OekakiFormatError, FORMAT_VERSION, type OekakiDocument } from "./format";
+import { t as tr } from "./i18n";
 import { builtinIcon, type IconName } from "./icons";
 import { mergeSettings, SIZE_MAX, SIZE_MIN, SWATCHES, TOOL_ORDER, TOOLS, type ToolId, type ToolSettings } from "./tools";
 
@@ -105,8 +106,8 @@ export class OekakiEditor {
 
 		/* 上の帯 */
 		const bar = h("div", { cls: "oekaki-bar" }, root);
-		this.undoBtn = this.textButton(bar, "undo-2", "取り消す", "取り消す（Ctrl+Z）");
-		this.redoBtn = this.textButton(bar, "redo-2", "やり直す", "やり直す（Ctrl+Shift+Z）");
+		this.undoBtn = this.textButton(bar, "undo-2", tr().undo, tr().undoTitle);
+		this.redoBtn = this.textButton(bar, "redo-2", tr().redo, tr().redoTitle);
 		this.undoBtn.addEventListener("click", () => this.undo());
 		this.redoBtn.addEventListener("click", () => this.redo());
 		this.actionsEl = h("div", { cls: "oekaki-actions" }, bar);
@@ -114,12 +115,12 @@ export class OekakiEditor {
 		const body = h("div", { cls: "oekaki-body" }, root);
 
 		/* 道具 */
-		const tools = h("nav", { cls: "oekaki-tools", attr: { "aria-label": "道具" } }, body);
+		const tools = h("nav", { cls: "oekaki-tools", attr: { "aria-label": tr().toolsLabel } }, body);
 		for (const id of TOOL_ORDER) {
-			const t = TOOLS[id];
-			const b = h("button", { cls: "oekaki-tool", attr: { type: "button", title: `${t.name}（${t.key.toUpperCase()}）` } }, tools);
+			const t = TOOLS[id], name = tr().tools[id].name;
+			const b = h("button", { cls: "oekaki-tool", attr: { type: "button", title: tr().toolTitle(name, t.key.toUpperCase()) } }, tools);
 			this.icon(h("span", { cls: "oekaki-tool-icon" }, b), t.icon);
-			h("span", { text: t.name }, b);
+			h("span", { text: name }, b);
 			b.addEventListener("click", () => this.setTool(id));
 			this.toolBtns.set(id, b);
 		}
@@ -139,7 +140,7 @@ export class OekakiEditor {
 		this.selA = svgEl("path", { class: "oekaki-sel-a" }, this.selSvg);
 		this.selB = svgEl("path", { class: "oekaki-sel-b" }, this.selSvg);
 		this.cur = h("div", { cls: "oekaki-cursor" }, this.stage);
-		this.selDel = h("button", { cls: "oekaki-seldel", text: "囲んだ所を消す", attr: { type: "button" } }, this.stage);
+		this.selDel = h("button", { cls: "oekaki-seldel", text: tr().deleteSelection, attr: { type: "button" } }, this.stage);
 		this.selDel.hidden = true;
 		this.stage.append(this.selSvg, this.cur, this.selDel);
 		const hint = h("p", { cls: "oekaki-hint" }, main);
@@ -150,12 +151,13 @@ export class OekakiEditor {
 		const panel = h("aside", { cls: "oekaki-panel" }, body);
 
 		const colorSec = h("div", {}, panel);
-		h("h2", { text: "色" }, colorSec);
+		h("h2", { text: tr().color }, colorSec);
 		const colorRow = h("div", { cls: "oekaki-colorrow" }, colorSec);
-		this.colorInput = h("input", { cls: "oekaki-color", attr: { type: "color", "aria-label": "色を選ぶ" } }, colorRow);
+		this.colorInput = h("input", { cls: "oekaki-color", attr: { type: "color", "aria-label": tr().pickColor } }, colorRow);
 		this.hexEl = h("span", { cls: "oekaki-hex" }, colorRow);
 		const sw = h("div", { cls: "oekaki-swatches" }, colorSec);
-		for (const [name, color] of SWATCHES) {
+		for (const [i, color] of SWATCHES.entries()) {
+			const name = tr().swatches[i] ?? color;
 			const b = h("button", { cls: "oekaki-swatch", attr: { type: "button", title: name, "aria-label": name, "data-color": color } }, sw);
 			setVar(b, "--oekaki-swatch", color);
 			b.addEventListener("click", () => this.setColor(color));
@@ -164,13 +166,13 @@ export class OekakiEditor {
 		this.colorInput.addEventListener("input", () => this.setColor(this.colorInput.value));
 
 		const toolSec = h("div", {}, panel);
-		this.toolNameEl = h("h2", { text: "筆の設定" }, toolSec);
-		[this.sizeIn, this.sizeOut] = this.slider(toolSec, "太さ", SIZE_MIN, SIZE_MAX);
+		this.toolNameEl = h("h2", { text: tr().brushSettings }, toolSec);
+		[this.sizeIn, this.sizeOut] = this.slider(toolSec, "size", tr().size, SIZE_MIN, SIZE_MAX);
 		let opLabel: HTMLElement;
-		[this.opIn, this.opOut, opLabel] = this.slider(toolSec, "濃さ", 5, 100);
+		[this.opIn, this.opOut, opLabel] = this.slider(toolSec, "opacity", tr().opacity, 5, 100);
 		this.opLabel = opLabel;
-		this.pressIn = this.checkbox(toolSec, "ペンタブの筆圧を使う");
-		this.texIn = this.checkbox(toolSec, "紙の目を見せる");
+		this.pressIn = this.checkbox(toolSec, tr().usePressure);
+		this.texIn = this.checkbox(toolSec, tr().showPaper);
 		this.sizeIn.addEventListener("input", () => { this.S.size[this.S.tool] = +this.sizeIn.value; this.sizeOut.value = this.sizeIn.value; });
 		this.opIn.addEventListener("input", () => { this.S.opacity[this.S.tool] = +this.opIn.value; this.opOut.value = this.opIn.value + "%"; });
 		this.sizeIn.addEventListener("change", () => this.settingsChanged());
@@ -179,9 +181,9 @@ export class OekakiEditor {
 		this.texIn.addEventListener("change", () => { this.paperTexture = this.texIn.checked; drawPaper(this.paper, this.paperTexture); this.changed(); });
 
 		const layerSec = h("div", {}, panel);
-		h("h2", { text: "レイヤー（上が手前）" }, layerSec);
+		h("h2", { text: tr().layers }, layerSec);
 		this.layerList = h("ol", { cls: "oekaki-layers" }, layerSec);
-		[this.lopIn, this.lopOut] = this.slider(layerSec, "透明度", 0, 100);
+		[this.lopIn, this.lopOut] = this.slider(layerSec, "layer-opacity", tr().layerOpacity, 0, 100);
 		this.lopIn.addEventListener("input", () => {
 			this.active.opacity = +this.lopIn.value / 100;
 			setVar(this.active.canvas, "--oekaki-layer-opacity", this.active.opacity);
@@ -189,18 +191,18 @@ export class OekakiEditor {
 		});
 		this.lopIn.addEventListener("change", () => this.changed());
 		const lb = h("div", { cls: "oekaki-layer-buttons" }, layerSec);
-		this.lAdd = this.iconButton(lb, "plus", "レイヤーを足す");
-		this.lUp = this.iconButton(lb, "arrow-up", "レイヤーを手前へ");
-		this.lDown = this.iconButton(lb, "arrow-down", "レイヤーを奥へ");
-		this.lDel = this.iconButton(lb, "trash-2", "レイヤーを削除");
+		this.lAdd = this.iconButton(lb, "plus", tr().addLayer);
+		this.lUp = this.iconButton(lb, "arrow-up", tr().layerUp);
+		this.lDown = this.iconButton(lb, "arrow-down", tr().layerDown);
+		this.lDel = this.iconButton(lb, "trash-2", tr().deleteLayer);
 		this.lAdd.addEventListener("click", () => this.addLayer());
 		this.lUp.addEventListener("click", () => this.shiftLayer(1));
 		this.lDown.addEventListener("click", () => this.shiftLayer(-1));
 		this.lDel.addEventListener("click", () => this.deleteLayer());
-		const lclear = h("button", { cls: "oekaki-wide", text: "このレイヤーを白紙にする", attr: { type: "button" } }, layerSec);
-		const allclear = h("button", { cls: "oekaki-wide", text: "全部白紙にする", attr: { type: "button" } }, layerSec);
-		lclear.addEventListener("click", () => { this.clearLayers([this.active]); this.notify("白紙にしました（取り消せます）"); });
-		allclear.addEventListener("click", () => { this.clearLayers(this.layers); this.notify("全部白紙にしました（取り消せます）"); });
+		const lclear = h("button", { cls: "oekaki-wide", text: tr().clearLayer, attr: { type: "button" } }, layerSec);
+		const allclear = h("button", { cls: "oekaki-wide", text: tr().clearAll, attr: { type: "button" } }, layerSec);
+		lclear.addEventListener("click", () => { this.clearLayers([this.active]); this.notify(tr().clearedLayer); });
+		allclear.addEventListener("click", () => { this.clearLayers(this.layers); this.notify(tr().clearedAll); });
 
 		this.bindPointer();
 		this.selDel.addEventListener("click", () => this.deleteSel());
@@ -268,7 +270,7 @@ export class OekakiEditor {
 	/** 完成画像（見えているレイヤーを1枚にまとめた PNG） */
 	toPNG(): Promise<Blob> {
 		const c = this.composite();
-		return new Promise((ok, ng) => c.toBlob((b) => (b ? ok(b) : ng(new Error("画像を作れませんでした"))), "image/png"));
+		return new Promise((ok, ng) => c.toBlob((b) => (b ? ok(b) : ng(new Error(tr().pngFailed))), "image/png"));
 	}
 
 	getSettings(): ToolSettings {
@@ -334,8 +336,8 @@ export class OekakiEditor {
 		return b;
 	}
 
-	private slider(parent: HTMLElement, label: string, min: number, max: number): [HTMLInputElement, HTMLOutputElement, HTMLElement] {
-		const id = `${this.uidBase}-${label}`;
+	private slider(parent: HTMLElement, key: string, label: string, min: number, max: number): [HTMLInputElement, HTMLOutputElement, HTMLElement] {
+		const id = `${this.uidBase}-${key}`;
 		const row = h("div", { cls: "oekaki-slider" }, parent);
 		const l = h("label", { text: label, attr: { for: id } }, row);
 		const input = h("input", { attr: { type: "range", id, min: String(min), max: String(max) } }, row);
@@ -396,9 +398,9 @@ export class OekakiEditor {
 	}
 
 	private syncTool() {
-		const t = this.S.tool, T = TOOLS[t];
+		const t = this.S.tool, T = tr().tools[t];
 		for (const [id, b] of this.toolBtns) b.setAttribute("aria-pressed", String(id === t));
-		this.toolNameEl.textContent = T.name + "の設定";
+		this.toolNameEl.textContent = tr().toolSettings(T.name);
 		this.tipEl.textContent = T.tip;
 		if (t !== "lasso" && t !== "move") this.clearSel();
 		this.stage.classList.toggle("is-move", t === "move");
@@ -408,7 +410,7 @@ export class OekakiEditor {
 		this.sizeOut.value = String(this.S.size[t]);
 		this.opIn.value = String(this.S.opacity[t]);
 		this.opOut.value = this.S.opacity[t] + "%";
-		this.opLabel.textContent = t === "eraser" || t === "blur" ? "強さ" : "濃さ";
+		this.opLabel.textContent = t === "eraser" || t === "blur" ? tr().strength : tr().opacity;
 	}
 
 	/* ================= レイヤー ================= */
@@ -417,7 +419,7 @@ export class OekakiEditor {
 		const id = ++this.uid;
 		const canvas = mk(this.W, this.H);
 		canvas.className = "oekaki-layer";
-		return { id, name: name || "レイヤー" + id, canvas, ctx: ctx2d(canvas), visible: true, opacity: 1 };
+		return { id, name: name || tr().layerName(id), canvas, ctx: ctx2d(canvas), visible: true, opacity: 1 };
 	}
 
 	/** キャンバスとレイヤーの一覧を、今の状態に合わせて作り直す */
@@ -450,14 +452,15 @@ export class OekakiEditor {
 			const li = h("li", { cls: "oekaki-layer-row", attr: { "data-layer": String(L.id) } }, this.layerList);
 			li.classList.toggle("is-active", L === this.active);
 			li.classList.toggle("is-hidden", !L.visible);
-			const label = L.visible ? "かくす" : "見せる";
-			const eye = h("button", { cls: "oekaki-eye", attr: { type: "button", title: label, "aria-label": `${L.name}を${label}` } }, li);
+			const label = L.visible ? tr().hide : tr().show;
+			const eyeLabel = L.visible ? tr().hideLayer(L.name) : tr().showLayer(L.name);
+			const eye = h("button", { cls: "oekaki-eye", attr: { type: "button", title: label, "aria-label": eyeLabel } }, li);
 			this.icon(eye, L.visible ? "eye" : "eye-off");
 			eye.addEventListener("click", () => { L.visible = !L.visible; this.mount(); this.changed(); });
 			const nm = h("button", {
 				cls: "oekaki-layer-name",
 				text: L.name,
-				attr: { type: "button", "aria-pressed": String(L === this.active), title: "ダブルクリック（または F2）で名前を変える" },
+				attr: { type: "button", "aria-pressed": String(L === this.active), title: tr().renameHint },
 			}, li);
 			nm.addEventListener("click", () => this.selectLayer(L));
 			nm.addEventListener("dblclick", () => this.startRename(L, nm));
@@ -494,7 +497,7 @@ export class OekakiEditor {
 
 	/** 名前のボタンを入力欄に変えて、その場で名前を変える */
 	private startRename(L: Layer, nm: HTMLButtonElement) {
-		const input = h("input", { cls: "oekaki-layer-input", attr: { type: "text", maxlength: "40", "aria-label": "レイヤーの名前" } }, nm.parentElement ?? this.layerList);
+		const input = h("input", { cls: "oekaki-layer-input", attr: { type: "text", maxlength: "40", "aria-label": tr().layerNameLabel } }, nm.parentElement ?? this.layerList);
 		input.value = L.name;
 		let done = false;
 		const finish = (commit: boolean) => {
@@ -558,7 +561,7 @@ export class OekakiEditor {
 		this.push({ t: "del", L, i });
 		this.mount();
 		this.changed();
-		this.notify(L.name + "を削除しました（取り消せます）");
+		this.notify(tr().layerDeleted(L.name));
 	}
 
 	private shiftLayer(d: number) {
@@ -648,12 +651,12 @@ export class OekakiEditor {
 				return;
 			}
 			if (this.S.tool === "move") {
-				if (!this.active.visible) { this.notify("かくしているレイヤーは動かせません"); return; }
+				if (!this.active.visible) { this.notify(tr().cannotMoveHidden); return; }
 				stage.setPointerCapture(e.pointerId);
 				this.beginMove(e.pointerId, p);
 				return;
 			}
-			if (!this.active.visible) { this.notify("かくしているレイヤーには描けません"); return; }
+			if (!this.active.visible) { this.notify(tr().cannotDrawHidden); return; }
 			stage.setPointerCapture(e.pointerId);
 			const bx = ctx2d(this.before);
 			bx.clearRect(0, 0, this.W, this.H);
@@ -756,7 +759,7 @@ export class OekakiEditor {
 	private deleteSel() {
 		if (!this.sel || this.lasso) return;
 		const L = this.active, b = this.sel.b;
-		if (!L.visible) { this.notify("かくしているレイヤーは消せません"); return; }
+		if (!L.visible) { this.notify(tr().cannotEraseHidden); return; }
 		const path = selPath(this.sel.pts);
 		const old = crop(L.canvas, b), m = crop(L.canvas, b), mx = ctx2d(m);
 		mx.globalCompositeOperation = "destination-in";
@@ -765,7 +768,7 @@ export class OekakiEditor {
 		const d = mx.getImageData(0, 0, b.w, b.h).data;
 		let any = false;
 		for (let i = 3; i < d.length; i += 4) if (d[i]) { any = true; break; }
-		if (!any) { this.notify(`「${L.name}」のこの場所には何もありません。ほかのレイヤーを選んでみてください`); return; }
+		if (!any) { this.notify(tr().nothingHere(L.name)); return; }
 		L.ctx.save();
 		L.ctx.globalAlpha = 1;
 		L.ctx.fillStyle = "#000";
@@ -776,7 +779,7 @@ export class OekakiEditor {
 		this.thumb(L);
 		this.clearSel();
 		this.changed();
-		this.notify(`「${L.name}」の囲んだ所を消しました（取り消せます）`);
+		this.notify(tr().selectionErased(L.name));
 	}
 
 	/* ================= 移動 ================= */
@@ -877,7 +880,7 @@ function loadImage(src: string, n: number): Promise<HTMLImageElement> {
 	return new Promise((ok, ng) => {
 		const im = new Image();
 		im.onload = () => ok(im);
-		im.onerror = () => ng(new OekakiFormatError(`${n}枚目のレイヤーの画像を読めませんでした。`));
+		im.onerror = () => ng(new OekakiFormatError(tr().layerImageFailed(n)));
 		im.src = src;
 	});
 }

@@ -1,5 +1,5 @@
-import { Notice, Plugin, TFolder, debounce } from "obsidian";
-import { FILE_EXTENSION, type ToolSettings } from "../core";
+import { Notice, Plugin, TFolder, debounce, getLanguage } from "obsidian";
+import { FILE_EXTENSION, setLocale, t, type ToolSettings } from "../core";
 import { availablePath, drawingName, errorText } from "./paths";
 import { DEFAULT_PLUGIN_SETTINGS, OekakiSettingTab, type OekakiPluginSettings } from "./settings";
 import { OekakiView, VIEW_TYPE } from "./view";
@@ -8,12 +8,14 @@ export default class OekakiPlugin extends Plugin {
 	settings: OekakiPluginSettings = { ...DEFAULT_PLUGIN_SETTINGS };
 
 	async onload(): Promise<void> {
+		// Obsidian の表示言語が日本語なら日本語、それ以外は英語で出す
+		setLocale(getLanguage());
 		await this.loadSettings();
 		this.registerView(VIEW_TYPE, (leaf) => new OekakiView(leaf, this));
 		// .oekaki をクリックすると、お絵描き画面で開く
 		this.registerExtensions([FILE_EXTENSION], VIEW_TYPE);
-		this.addRibbonIcon("brush", "新しい絵を描く", () => void this.createDrawing());
-		this.addCommand({ id: "new-drawing", name: "新しい絵を描く", callback: () => void this.createDrawing() });
+		this.addRibbonIcon("brush", t().newDrawing, () => void this.createDrawing());
+		this.addCommand({ id: "new-drawing", name: t().newDrawing, callback: () => void this.createDrawing() });
 		this.addSettingTab(new OekakiSettingTab(this.app, this));
 	}
 
@@ -23,13 +25,13 @@ export default class OekakiPlugin extends Plugin {
 			if (folder) {
 				const found = this.app.vault.getAbstractFileByPath(folder);
 				if (!found) await this.app.vault.createFolder(folder);
-				else if (!(found instanceof TFolder)) throw new Error(`「${folder}」はフォルダではありません。設定で保存先を直してください`);
+				else if (!(found instanceof TFolder)) throw new Error(t().notAFolder(folder));
 			}
 			const path = availablePath(this.app, folder, drawingName(), FILE_EXTENSION);
 			const file = await this.app.vault.create(path, "");
 			await this.app.workspace.getLeaf("tab").openFile(file);
 		} catch (e) {
-			new Notice("新しい絵を作れませんでした：" + errorText(e), 0);
+			new Notice(t().newDrawingFailed(errorText(e)), 0);
 		}
 	}
 

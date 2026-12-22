@@ -1,4 +1,5 @@
 import { App, Modal, Setting } from "obsidian";
+import { t } from "../core";
 
 export type OverwriteChoice = "overwrite" | "rename" | "cancel";
 
@@ -15,12 +16,12 @@ class OverwriteModal extends Modal {
 	}
 
 	onOpen(): void {
-		this.setTitle("同じ名前の画像があります");
-		this.contentEl.createEl("p", { text: `「${this.path}」はもうあります。どうしますか？` });
+		this.setTitle(t().overwriteTitle);
+		this.contentEl.createEl("p", { text: t().overwriteText(this.path) });
 		new Setting(this.contentEl)
-			.addButton((b) => b.setButtonText("やめる").onClick(() => this.pick("cancel")))
-			.addButton((b) => b.setButtonText("別の名前で保存").onClick(() => this.pick("rename")))
-			.addButton((b) => b.setButtonText("上書きする").setDestructive().onClick(() => this.pick("overwrite")));
+			.addButton((b) => b.setButtonText(t().cancel).onClick(() => this.pick("cancel")))
+			.addButton((b) => b.setButtonText(t().saveAsNew).onClick(() => this.pick("rename")))
+			.addButton((b) => b.setButtonText(t().overwrite).setDestructive().onClick(() => this.pick("overwrite")));
 	}
 
 	private pick(c: OverwriteChoice) {

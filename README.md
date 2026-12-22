@@ -4,7 +4,7 @@ Draw pictures in Obsidian with watercolor, pencil and layers, and keep them in y
 
 [日本語の説明はこちら (Japanese)](README_JA.md)
 
-> **Note:** The plugin's screens are currently in Japanese only. The English names below are translations of the labels you will see.
+> **Note:** The plugin's screens are in English, or in Japanese when Obsidian's language is set to Japanese.
 
 ## Features
 
@@ -14,18 +14,19 @@ Draw pictures in Obsidian with watercolor, pencil and layers, and keep them in y
 - **Pen pressure**: line width and darkness follow pen pressure (not yet tested with a real pen tablet or Apple Pencil)
 - **Keep drawing later**: each drawing is saved as an `.oekaki` file that keeps its layers, so you can open it again and continue
 - **PNG export**: save the finished picture as a PNG next to the drawing, to embed in notes or share
-- **Post to Bluesky**: if the [Post To Bluesky](https://github.com/RieTamura/Post-To-Bluesky) plugin is installed and enabled, `Blueskyに投稿` (Post to Bluesky) saves the PNG and opens its post window with the picture attached
+- **Post to Bluesky**: if the [Post To Bluesky](https://github.com/RieTamura/Post-To-Bluesky) plugin is installed and enabled, `Post to Bluesky` saves the PNG and opens its post window with the picture attached
 - **Desktop and phone**: works on desktop and on iPhone. Tablets should work too, but have not been tested on a real device
+- **Languages**: the screens follow Obsidian's language: Japanese when it is set to Japanese, English otherwise
 
 ## Usage
 
-1. Click the brush icon in the ribbon, or run the command `新しい絵を描く` (New drawing).
+1. Click the brush icon in the ribbon, or run the command `New drawing`.
    A new `.oekaki` file is created in the folder set in the plugin settings (default: `Oekaki`), and the drawing screen opens.
 2. Draw. Your drawing is saved automatically.
-3. Click `画像で保存` (Save as image) to save a PNG with the same name, in the same folder.
+3. Click `Save as image` to save a PNG with the same name, in the same folder.
    If a PNG with that name already exists, you are asked whether to overwrite it, save with another name, or cancel.
 4. Click an `.oekaki` file at any time to continue drawing.
-5. If Post To Bluesky is enabled, click `Blueskyに投稿` (Post to Bluesky) to save the PNG and open the post window with it attached. Nothing is posted until you post from that window.
+5. If Post To Bluesky is enabled, click `Post to Bluesky` to save the PNG and open the post window with it attached. Nothing is posted until you post from that window.
 
 ### Keyboard shortcuts
 
@@ -42,11 +43,11 @@ These work only while the drawing screen has focus, so they never interfere with
 
 ### Moving part of a picture
 
-Choose `移動` (Move) and drag to move the whole layer. To move only part of it, circle that part with `投げ縄` (Lasso) first.
+Choose `Move` and drag to move the whole layer. To move only part of it, circle that part with `Lasso` first.
 
 ## Settings
 
-- `絵を保存するフォルダ` (Folder for drawings): where new `.oekaki` files are created. PNG images are saved next to their `.oekaki` file.
+- `Folder for drawings`: where new `.oekaki` files are created. PNG images are saved next to their `.oekaki` file.
 
 ## About the `.oekaki` file
 

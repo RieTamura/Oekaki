@@ -13,3 +13,4 @@ export {
 export { mergeSettings, DEFAULT_SETTINGS, type ToolSettings, type ToolId } from "./tools";
 export type { IconName } from "./icons";
 export type { DomFactory } from "./dom";
+export { setLocale, t, type Locale, type Messages } from "./i18n";
