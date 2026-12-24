@@ -48,6 +48,7 @@ Choose `Move` and drag to move the whole layer. To move only part of it, circle 
 ## Settings
 
 - `Folder for drawings`: where new `.oekaki` files are created. PNG images are saved next to their `.oekaki` file.
+- `Tools to show`: choose which tools appear on the drawing screen. A tool that is turned off loses its button and its shortcut key. At least one tool always stays on.
 
 ## About the `.oekaki` file
 

@@ -26,6 +26,12 @@ export const TOOLS: Record<ToolId, ToolDef> = {
 
 export const TOOL_ORDER = Object.keys(TOOLS) as ToolId[];
 
+/** 並べる道具。知らない名前は無視し、全部かくれてしまうときは全部見せる */
+export function visibleTools(hidden: unknown): ToolId[] {
+	const list = TOOL_ORDER.filter((id) => !(Array.isArray(hidden) && hidden.includes(id)));
+	return list.length ? list : [...TOOL_ORDER];
+}
+
 /** 描き手の好み。絵そのものではないので、編集用ファイルには入れない */
 export interface ToolSettings {
 	tool: ToolId;

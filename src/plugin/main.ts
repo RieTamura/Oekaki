@@ -1,5 +1,5 @@
 import { Notice, Plugin, TFolder, debounce, getLanguage } from "obsidian";
-import { FILE_EXTENSION, setLocale, t, type ToolSettings } from "../core";
+import { FILE_EXTENSION, setLocale, t, type ToolId, type ToolSettings } from "../core";
 import { availablePath, drawingName, errorText } from "./paths";
 import { DEFAULT_PLUGIN_SETTINGS, OekakiSettingTab, type OekakiPluginSettings } from "./settings";
 import { OekakiView, VIEW_TYPE } from "./view";
@@ -42,6 +42,15 @@ export default class OekakiPlugin extends Plugin {
 
 	async saveSettings(): Promise<void> {
 		await this.saveData(this.settings);
+	}
+
+	/** 並べない道具を変えて、開いているお絵描き画面にもすぐ効かせる */
+	async setHiddenTools(hidden: ToolId[]): Promise<void> {
+		this.settings.hiddenTools = hidden;
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+			if (leaf.view instanceof OekakiView) leaf.view.setHiddenTools(hidden);
+		}
+		await this.saveSettings();
 	}
 
 	private saveToolsLater = debounce(() => void this.saveSettings(), 1000, true);

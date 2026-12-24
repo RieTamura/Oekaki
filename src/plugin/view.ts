@@ -1,5 +1,5 @@
 import { Notice, TextFileView, TFile, WorkspaceLeaf, setIcon } from "obsidian";
-import { OekakiEditor, OekakiFormatError, parseDocument, serializeDocument, t } from "../core";
+import { OekakiEditor, OekakiFormatError, parseDocument, serializeDocument, t, type ToolId } from "../core";
 import type OekakiPlugin from "./main";
 import { askOverwrite } from "./overwrite-modal";
 import { availablePath, errorText, joinPath } from "./paths";
@@ -56,6 +56,7 @@ export class OekakiView extends TextFileView {
 				fragment: () => createFragment(),
 			},
 			settings: this.plugin.settings.tools,
+			hiddenTools: this.plugin.settings.hiddenTools,
 			onChange: () => {
 				if (this.state === "ready") this.requestSave();
 			},
@@ -74,6 +75,10 @@ export class OekakiView extends TextFileView {
 		}
 		this.editor = editor;
 		return editor;
+	}
+
+	setHiddenTools(hidden: ToolId[]): void {
+		this.editor?.setHiddenTools(hidden);
 	}
 
 	setViewData(data: string, clear: boolean): void {

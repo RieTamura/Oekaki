@@ -61,6 +61,7 @@
 /* 道具 */
 .oekaki-tools { display: flex; flex-direction: column; gap: 6px; padding: 12px 8px; background: var(--oekaki-panel); border-right: 1px solid var(--oekaki-line); overflow: auto; }
 .oekaki-editor .oekaki-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 62px; flex: none; padding: 4px; font-size: 12px; border-radius: 12px; }
+.oekaki-editor .oekaki-tool[hidden] { display: none; }
 .oekaki-tool-icon { display: inline-flex; }
 .oekaki-tool .oekaki-icon { width: 24px; height: 24px; stroke-width: 1.8; }
 

@@ -5,7 +5,7 @@ import { Brush, crop, ctx2d, drawPaper, mk, type Box, type Layer, type Pt, type 
 import { MAX_LAYERS, OekakiFormatError, FORMAT_VERSION, type OekakiDocument } from "./format";
 import { t as tr } from "./i18n";
 import { builtinIcon, type IconName } from "./icons";
-import { mergeSettings, SIZE_MAX, SIZE_MIN, SWATCHES, TOOL_ORDER, TOOLS, type ToolId, type ToolSettings } from "./tools";
+import { mergeSettings, SIZE_MAX, SIZE_MIN, SWATCHES, TOOL_ORDER, TOOLS, visibleTools, type ToolId, type ToolSettings } from "./tools";
 
 export const DEFAULT_WIDTH = 1500;
 export const DEFAULT_HEIGHT = 1000;
@@ -17,6 +17,8 @@ export interface EditorOptions {
 	dom: DomFactory;
 	/** 前回の道具の設定 */
 	settings?: Partial<ToolSettings>;
+	/** 並べない道具 */
+	hiddenTools?: ToolId[];
 	/** 絵が描き変わったとき（自動保存や「未保存」の印に使う） */
 	onChange?: () => void;
 	/** 道具・色・太さなどが変わったとき */
@@ -64,6 +66,8 @@ export class OekakiEditor {
 	private tipEl: HTMLElement;
 	private toastEl: HTMLElement;
 	private toolBtns = new Map<ToolId, HTMLButtonElement>();
+	/** 並べている道具 */
+	private shown: ToolId[] = TOOL_ORDER;
 	private undoBtn: HTMLButtonElement;
 	private redoBtn: HTMLButtonElement;
 	private colorInput: HTMLInputElement;
@@ -214,6 +218,7 @@ export class OekakiEditor {
 		this.setSize(this.W, this.H);
 		this.pressIn.checked = this.S.pressure;
 		this.setColor(this.S.color, false);
+		this.showTools(opts.hiddenTools);
 		this.syncTool();
 		this.newDrawing();
 	}
@@ -275,6 +280,13 @@ export class OekakiEditor {
 
 	getSettings(): ToolSettings {
 		return structuredClone(this.S);
+	}
+
+	/** 並べない道具を変える。使っていた道具がかくれたら、残った先頭の道具に持ち替える */
+	setHiddenTools(hidden: ToolId[]): void {
+		const before = this.S.tool;
+		this.showTools(hidden);
+		if (this.S.tool !== before) this.setTool(this.S.tool);
 	}
 
 	/** 絵の下の帯に、短い知らせを出す */
@@ -389,6 +401,12 @@ export class OekakiEditor {
 		this.hexEl.textContent = c;
 		for (const b of this.swatchBtns) b.setAttribute("aria-pressed", String(b.dataset.color === c));
 		if (notify) this.settingsChanged();
+	}
+
+	private showTools(hidden?: ToolId[]) {
+		this.shown = visibleTools(hidden);
+		for (const [id, b] of this.toolBtns) b.hidden = !this.shown.includes(id);
+		if (!this.shown.includes(this.S.tool)) this.S.tool = this.shown[0];
 	}
 
 	private setTool(t: ToolId) {
@@ -857,7 +875,7 @@ export class OekakiEditor {
 		if (e.ctrlKey || e.metaKey || e.altKey) return;
 		if (k === "delete" || k === "backspace") { if (this.sel) { handled(); this.deleteSel(); } return; }
 		if (k === "escape") { if (this.sel && !this.lasso) { handled(); this.clearSel(); } return; }
-		const t = TOOL_ORDER.find((n) => TOOLS[n].key === k);
+		const t = this.shown.find((n) => TOOLS[n].key === k);
 		if (t) { handled(); this.setTool(t); return; }
 		if (k === "[" || k === "]") {
 			handled();
