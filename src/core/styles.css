@@ -148,8 +148,7 @@
 	.oekaki-body { display: block; overflow: auto; }
 	.oekaki-tools { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--oekaki-line); padding: 8px; }
 	.oekaki-editor .oekaki-tool { width: 66px; height: 56px; }
-	/* 下の設定をスクロールしても、絵は上に見えたままにする */
-	.oekaki-main { padding: 10px; min-height: auto; position: sticky; top: 0; z-index: 4; background: var(--oekaki-bg); }
+	.oekaki-main { padding: 10px; min-height: auto; }
 	.oekaki-stage-box { flex: none; container-type: normal; display: block; }
 	.oekaki-stage { width: 100%; }
 	.oekaki-panel { border-left: 0; border-top: 1px solid var(--oekaki-line); overflow: visible; }
