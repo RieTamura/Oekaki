@@ -11,7 +11,7 @@ Draw pictures in Obsidian with watercolor, pencil and layers, and keep them in y
 - **Tools**: pen, pencil, watercolor, airbrush, blur, eraser, lasso, move and eyedropper
 - **Layers**: up to 8 layers, with visibility, opacity, order and names
 - **Paper size**: choose landscape, portrait, square or a custom size for each new drawing
-- **Undo**: up to 40 steps
+- **Undo**: up to 40 steps (fewer on large paper after changes to the whole picture, such as moving it)
 - **Pen pressure**: line width and darkness follow pen pressure (not yet tested with a real pen tablet or Apple Pencil)
 - **Keep drawing later**: each drawing is saved as an `.oekaki` file that keeps its layers, so you can open it again and continue
 - **PNG export**: save the finished picture as a PNG next to the drawing, to embed in notes or share

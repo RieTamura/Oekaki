@@ -9,6 +9,8 @@ import { PAPER_SIZES, type PaperSize } from "./paper";
 import { mergeSettings, SIZE_MAX, SIZE_MIN, SWATCHES, TOOL_ORDER, TOOLS, visibleTools, type ToolId, type ToolSettings } from "./tools";
 
 const MAX_UNDO = 40;
+/** 取り消し用に残す画像の、合計の画素数の上限。1500×1000 の紙で、絵全体を動かして40回取り消せる広さ */
+const MAX_UNDO_PIXELS = MAX_UNDO * 2 * 1500 * 1000;
 /** レイヤーの小さな絵の、長いほうの辺 */
 const THUMB_MAX = 92;
 
@@ -611,7 +613,11 @@ export class OekakiEditor {
 
 	private push(a: Action) {
 		this.undos.push(a);
-		if (this.undos.length > MAX_UNDO) this.undos.shift();
+		// 大きな紙でメモリを使い切らないよう、画素数でも古いものから捨てる。直前の1回は必ず残す
+		let pixels = this.undos.reduce((sum, u) => sum + undoPixels(u), 0);
+		while (this.undos.length > 1 && (this.undos.length > MAX_UNDO || pixels > MAX_UNDO_PIXELS)) {
+			pixels -= undoPixels(this.undos.shift()!);
+		}
 		this.redos = [];
 		this.syncUndo();
 	}
@@ -886,6 +892,13 @@ export class OekakiEditor {
 			this.settingsChanged();
 		}
 	}
+}
+
+/** 取り消し用に残している画像の画素数（描く前と描いた後の2枚分） */
+function undoPixels(a: Action): number {
+	if (a.t === "px") return a.box.w * a.box.h * 2;
+	if (a.t === "multi") return a.list.reduce((sum, e) => sum + undoPixels(e), 0);
+	return 0;
 }
 
 function selPath(pts: Pt[]): Path2D {
