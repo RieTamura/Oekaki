@@ -5,12 +5,12 @@ import { Brush, crop, ctx2d, drawPaper, mk, type Box, type Layer, type Pt, type 
 import { MAX_LAYERS, OekakiFormatError, FORMAT_VERSION, type OekakiDocument } from "./format";
 import { t as tr } from "./i18n";
 import { builtinIcon, type IconName } from "./icons";
+import { PAPER_SIZES, type PaperSize } from "./paper";
 import { mergeSettings, SIZE_MAX, SIZE_MIN, SWATCHES, TOOL_ORDER, TOOLS, visibleTools, type ToolId, type ToolSettings } from "./tools";
 
-export const DEFAULT_WIDTH = 1500;
-export const DEFAULT_HEIGHT = 1000;
 const MAX_UNDO = 40;
-const THUMB_W = 92;
+/** レイヤーの小さな絵の、長いほうの辺 */
+const THUMB_MAX = 92;
 
 export interface EditorOptions {
 	/** 要素の作り方（Obsidian では createEl などを渡す） */
@@ -42,8 +42,8 @@ export class OekakiEditor {
 
 	private opts: EditorOptions;
 	private S: ToolSettings;
-	private W = DEFAULT_WIDTH;
-	private H = DEFAULT_HEIGHT;
+	private W = PAPER_SIZES.landscape.width;
+	private H = PAPER_SIZES.landscape.height;
 	private paperTexture = false;
 	private uidBase = `oekaki-${++editorCount}`;
 
@@ -226,7 +226,7 @@ export class OekakiEditor {
 	/* ================= 使う側から呼ぶもの ================= */
 
 	/** 白紙から描きはじめる */
-	newDrawing(width = DEFAULT_WIDTH, height = DEFAULT_HEIGHT): void {
+	newDrawing({ width, height }: PaperSize = PAPER_SIZES.landscape): void {
 		this.setSize(width, height);
 		this.uid = 0;
 		const L = this.newLayer();
@@ -485,7 +485,8 @@ export class OekakiEditor {
 			nm.addEventListener("keydown", (e) => {
 				if (e.key === "F2") { e.preventDefault(); e.stopPropagation(); this.startRename(L, nm); }
 			});
-			const th = mk(THUMB_W, Math.round((THUMB_W * this.H) / this.W));
+			const k = THUMB_MAX / Math.max(this.W, this.H);
+			const th = mk(Math.max(1, Math.round(this.W * k)), Math.max(1, Math.round(this.H * k)));
 			th.className = "oekaki-thumb";
 			li.append(th);
 			L.thumb = th;

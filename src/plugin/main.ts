@@ -1,11 +1,14 @@
-import { Notice, Plugin, TFolder, debounce, getLanguage } from "obsidian";
-import { FILE_EXTENSION, setLocale, t, type ToolId, type ToolSettings } from "../core";
+import { Notice, Plugin, TFolder, debounce, type TFile, getLanguage } from "obsidian";
+import { FILE_EXTENSION, setLocale, t, type PaperSize, type ToolId, type ToolSettings } from "../core";
+import { askPaperSize } from "./new-drawing-modal";
 import { availablePath, drawingName, errorText } from "./paths";
 import { DEFAULT_PLUGIN_SETTINGS, OekakiSettingTab, type OekakiPluginSettings } from "./settings";
 import { OekakiView, VIEW_TYPE } from "./view";
 
 export default class OekakiPlugin extends Plugin {
 	settings: OekakiPluginSettings = { ...DEFAULT_PLUGIN_SETTINGS };
+	/** 作ったばかりで、まだ中身のない絵の大きさ。お絵描き画面が白紙を用意するときに使う */
+	readonly newSizes = new WeakMap<TFile, PaperSize>();
 
 	async onload(): Promise<void> {
 		// Obsidian の表示言語が日本語なら日本語、それ以外は英語で出す
@@ -20,6 +23,8 @@ export default class OekakiPlugin extends Plugin {
 	}
 
 	async createDrawing(): Promise<void> {
+		const size = await askPaperSize(this.app, this.settings);
+		if (!size) return;
 		try {
 			const folder = this.settings.folder;
 			if (folder) {
@@ -29,6 +34,7 @@ export default class OekakiPlugin extends Plugin {
 			}
 			const path = availablePath(this.app, folder, drawingName(), FILE_EXTENSION);
 			const file = await this.app.vault.create(path, "");
+			this.newSizes.set(file, size);
 			await this.app.workspace.getLeaf("tab").openFile(file);
 		} catch (e) {
 			new Notice(t().newDrawingFailed(errorText(e)), 0);
