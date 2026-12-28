@@ -4,3 +4,7 @@
 .oekaki-error { padding: var(--size-4-8); max-width: 40em; }
 .oekaki-error p { margin: 0 0 var(--size-4-2); }
 .oekaki-error .oekaki-error-sub { color: var(--text-muted); }
+
+/* 新しい絵の大きさを選ぶ画面 */
+.oekaki-paper-error { margin: 0; color: var(--text-error); font-size: var(--font-ui-small); }
+.oekaki-paper-error:empty { display: none; }

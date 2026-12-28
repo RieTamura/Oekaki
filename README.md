@@ -10,7 +10,8 @@ Draw pictures in Obsidian with watercolor, pencil and layers, and keep them in y
 
 - **Tools**: pen, pencil, watercolor, airbrush, blur, eraser, lasso, move and eyedropper
 - **Layers**: up to 8 layers, with visibility, opacity, order and names
-- **Undo**: up to 40 steps
+- **Paper size**: choose landscape, portrait, square or a custom size for each new drawing
+- **Undo**: up to 40 steps (fewer on large paper after changes to the whole picture, such as moving it)
 - **Pen pressure**: line width and darkness follow pen pressure (not yet tested with a real pen tablet or Apple Pencil)
 - **Keep drawing later**: each drawing is saved as an `.oekaki` file that keeps its layers, so you can open it again and continue
 - **PNG export**: save the finished picture as a PNG next to the drawing, to embed in notes or share
@@ -21,6 +22,7 @@ Draw pictures in Obsidian with watercolor, pencil and layers, and keep them in y
 ## Usage
 
 1. Click the brush icon in the ribbon, or run the command `New drawing`.
+   Choose a paper size (landscape, portrait, square, or custom from 100 to 4000 pixels per side) and click `Create`.
    A new `.oekaki` file is created in the folder set in the plugin settings (default: `Oekaki`), and the drawing screen opens.
 2. Draw. Your drawing is saved automatically.
 3. Click `Save as image` to save a PNG with the same name, in the same folder.
@@ -48,6 +50,7 @@ Choose `Move` and drag to move the whole layer. To move only part of it, circle 
 ## Settings
 
 - `Folder for drawings`: where new `.oekaki` files are created. PNG images are saved next to their `.oekaki` file.
+- `Default paper size`: the size selected first when you create a new drawing. Existing drawings keep their size.
 - `Tools to show`: choose which tools appear on the drawing screen. A tool that is turned off loses its button and its shortcut key. At least one tool always stays on.
 
 ## About the `.oekaki` file

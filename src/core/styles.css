@@ -136,7 +136,7 @@
 .oekaki-editor .oekaki-layer-row .oekaki-layer-name[aria-pressed="true"] { background: none; color: var(--oekaki-ink); font-weight: 700; }
 .oekaki-editor .oekaki-layer-input { width: 100%; height: 32px; padding: 0 6px; font: inherit; color: var(--oekaki-ink); background: var(--oekaki-panel); border: 1px solid var(--oekaki-acc); border-radius: 6px; }
 .oekaki-eye .oekaki-icon { width: 22px; height: 22px; stroke-width: 1.8; }
-.oekaki-thumb { width: 46px; height: auto; aspect-ratio: var(--oekaki-aspect); border-radius: 4px; background: #ffffff; border: 1px solid var(--oekaki-line); display: block; }
+.oekaki-thumb { max-width: 46px; max-height: 46px; justify-self: center; border-radius: 4px; background: #ffffff; border: 1px solid var(--oekaki-line); display: block; }
 .oekaki-layer-row.is-hidden .oekaki-layer-name,
 .oekaki-layer-row.is-hidden .oekaki-thumb { opacity: 0.4; }
 .oekaki-layer-buttons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
@@ -151,6 +151,7 @@
 	.oekaki-editor .oekaki-tool { width: 66px; height: 56px; }
 	.oekaki-main { padding: 10px; min-height: auto; }
 	.oekaki-stage-box { flex: none; container-type: normal; display: block; }
-	.oekaki-stage { width: 100%; }
+	/* 縦長の紙でも、全体が画面に入る高さまでにする */
+	.oekaki-stage { width: min(100%, calc(70vh * var(--oekaki-aspect))); margin: 0 auto; }
 	.oekaki-panel { border-left: 0; border-top: 1px solid var(--oekaki-line); overflow: visible; }
 }

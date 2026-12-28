@@ -1,5 +1,5 @@
 import { Notice, TextFileView, TFile, WorkspaceLeaf, setIcon } from "obsidian";
-import { OekakiEditor, OekakiFormatError, parseDocument, serializeDocument, t, type ToolId } from "../core";
+import { OekakiEditor, OekakiFormatError, paperSize, parseDocument, serializeDocument, t, type ToolId } from "../core";
 import type OekakiPlugin from "./main";
 import { askOverwrite } from "./overwrite-modal";
 import { availablePath, errorText, joinPath } from "./paths";
@@ -90,7 +90,7 @@ export class OekakiView extends TextFileView {
 
 		if (!data.trim()) {
 			// 作ったばかりの空のファイル。白紙から始めて、すぐ中身を書き込む
-			editor.newDrawing();
+			editor.newDrawing((this.file && this.plugin.newSizes.get(this.file)) ?? paperSize(this.plugin.settings));
 			this.state = "ready";
 			this.requestSave();
 			return;
