@@ -138,13 +138,15 @@ export class OekakiEditor {
 			if (e.detail === 0) this.brushSel.focus();
 		});
 		// マウスや指で選んだあとは、道具のキーがすぐ効くようにフォーカスを部品に戻す。
-		// キーで選んでいる間は残し、文字キーは筆の名前を探すのに使わせる（Ctrl+Z などは通す）
+		// 一覧が開いている間と、キーで選んでいる間は、文字キーを筆の名前を探すのに使わせる（Ctrl+Z などは通す）。
+		// 押して開いたあと何も選ばずに閉じたときは、選び直しの知らせが来ないので、道具のキーをそのまま通す
 		let byPointer = false;
 		this.brushSel.addEventListener("pointerdown", () => (byPointer = true));
 		this.brushSel.addEventListener("keydown", (e) => {
-			byPointer = false;
-			if (!e.ctrlKey && !e.metaKey && !e.altKey) e.stopPropagation();
+			if (/^(Arrow|Page|Home|End)/.test(e.key)) byPointer = false;
+			if (!e.ctrlKey && !e.metaKey && !e.altKey && (!byPointer || isOpen(this.brushSel))) e.stopPropagation();
 		});
+		this.brushSel.addEventListener("blur", () => (byPointer = false));
 		this.brushSel.addEventListener("change", () => {
 			this.setTool(this.brushSel.value as ToolId);
 			if (byPointer) this.focus();
@@ -766,7 +768,7 @@ export class OekakiEditor {
 			if (!this.stroke || e.pointerId !== this.stroke.pid) return;
 			const s = this.stroke;
 			this.stroke = null;
-			const b = this.brush.finish(s, e.timeStamp);
+			const b = this.brush.finish(s, e.type === "pointercancel" ? null : e.timeStamp);
 			setVar(this.preview, "--oekaki-layer-opacity", 1);
 			this.thumb(s.L);
 			this.push({ t: "px", L: s.L, box: b, before: crop(this.before, b), after: crop(s.L.canvas, b) });
@@ -943,6 +945,15 @@ export class OekakiEditor {
 			this.syncTool();
 			this.settingsChanged();
 		}
+	}
+}
+
+/** プルダウンの一覧が開いているか。分からない古いブラウザでは、閉じているとみなす */
+function isOpen(sel: HTMLSelectElement): boolean {
+	try {
+		return sel.matches(":open");
+	} catch {
+		return false;
 	}
 }
 

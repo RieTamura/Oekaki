@@ -306,9 +306,9 @@ export class Brush {
 		}
 	}
 
-	/** 一筆を終えてレイヤーに描き込み、描き変わった範囲を返す。t は離した時刻 */
-	finish(s: Stroke, t: number): Box {
-		if (s.tool === "fude") this.flickFude(s, t);
+	/** 一筆を終えてレイヤーに描き込み、描き変わった範囲を返す。t は離した時刻（途中で打ち切られたときは null） */
+	finish(s: Stroke, t: number | null): Box {
+		if (s.tool === "fude" && t !== null) this.flickFude(s, t);
 		const T = s.tool, c = s.L.ctx, preview = this.preview;
 		let bx: Box;
 		if (T === "water") {
