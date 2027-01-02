@@ -131,7 +131,18 @@ export class OekakiEditor {
 		this.brushBtn.addEventListener("click", () => this.setTool(this.S.brush));
 		const pickBox = h("div", { cls: "oekaki-brush-pick" }, this.brushBox);
 		this.brushSel = h("select", { cls: "oekaki-brush-select", attr: { "aria-label": tr().brushLabel, title: tr().brushLabel } }, pickBox);
-		this.brushSel.addEventListener("change", () => this.setTool(this.brushSel.value as ToolId));
+		// マウスや指で選んだあとは、道具のキーがすぐ効くようにフォーカスを部品に戻す。
+		// キーで選んでいる間は残し、文字キーは筆の名前を探すのに使わせる（Ctrl+Z などは通す）
+		let byPointer = false;
+		this.brushSel.addEventListener("pointerdown", () => (byPointer = true));
+		this.brushSel.addEventListener("keydown", (e) => {
+			byPointer = false;
+			if (!e.ctrlKey && !e.metaKey && !e.altKey) e.stopPropagation();
+		});
+		this.brushSel.addEventListener("change", () => {
+			this.setTool(this.brushSel.value as ToolId);
+			if (byPointer) this.focus();
+		});
 		for (const id of TOOL_ORDER) {
 			if (BRUSHES.includes(id)) continue;
 			const t = TOOLS[id], name = tr().tools[id].name;

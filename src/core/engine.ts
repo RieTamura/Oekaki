@@ -153,11 +153,13 @@ export function drawPaper(canvas: HTMLCanvasElement, texture: boolean): void {
 /* ---------- 筆 ---------- */
 /** 毛筆の速さと太さ。速さは画面のピクセル毎ミリ秒 */
 interface Fude {
-	vx: number;
-	vy: number;
-	/** まだ速さに入れていない動き */
-	dx: number;
-	dy: number;
+	/** ならした速さ。向きは見ないので、往復しても打ち消し合わない */
+	speed: number;
+	/** まだ速さに入れていない、進んだ長さ */
+	dist: number;
+	/** 直前に動いた向き。「はらい」をのばす向きに使う */
+	dirX: number;
+	dirY: number;
 	/** 最後に速さを測った時刻 */
 	t: number;
 	/** 最後に動いた時刻 */
@@ -244,7 +246,7 @@ export class Brush {
 			L, tool, color: o.color, size: o.size, op: o.op, pressure,
 			last: p, rest: 0, box: [p.x, p.y, p.x, p.y],
 			scale: o.scale,
-			fude: { vx: 0, vy: 0, dx: 0, dy: 0, t: p.t ?? 0, moved: p.t ?? 0, w: 0.55 },
+			fude: { speed: 0, dist: 0, dirX: 0, dirY: 0, t: p.t ?? 0, moved: p.t ?? 0, w: 0.55 },
 			previewOpacity: T.buffered ? (tool === "water" ? 0.6 : 1) * o.op * L.opacity : 1,
 		};
 		this.pctx.clearRect(0, 0, this.preview.width, this.preview.height);
@@ -271,32 +273,36 @@ export class Brush {
 	/** 毛筆の速さを測る。細かい動きはまとめてから測り、急に変わらないようにならす */
 	private trackFude(s: Stroke, p: Pt, dx: number, dy: number) {
 		const f = s.fude, now = p.t ?? f.t;
-		f.dx += dx / s.scale;
-		f.dy += dy / s.scale;
-		if (dx || dy) f.moved = now;
+		const d = Math.hypot(dx, dy) / s.scale;
+		if (d) {
+			// 直前の数ピクセルの向きだけを残す（手ぶれはならし、折り返しにはすぐ追いつく）
+			const keep = Math.exp(-d / 6);
+			f.dirX = f.dirX * keep + dx / s.scale;
+			f.dirY = f.dirY * keep + dy / s.scale;
+			f.dist += d;
+			f.moved = now;
+		}
 		const dt = now - f.t;
 		if (dt < 8) return;
-		const k = 1 - Math.exp(-dt / 30);
-		f.vx += (f.dx / dt - f.vx) * k;
-		f.vy += (f.dy / dt - f.vy) * k;
-		f.dx = f.dy = 0;
+		f.speed += (f.dist / dt - f.speed) * (1 - Math.exp(-dt / 30));
+		f.dist = 0;
 		f.t = now;
 	}
 
 	/** 毛筆の太さを、進んだ分だけ今の速さに合う太さへ近づける */
 	private easeFude(s: Stroke, step: number) {
 		const f = s.fude;
-		f.w += (fudeWidth(Math.hypot(f.vx, f.vy)) - f.w) * (1 - Math.exp(-step / (s.size * 0.5)));
+		f.w += (fudeWidth(f.speed) - f.w) * (1 - Math.exp(-step / (s.size * 0.5)));
 	}
 
 	/** 毛筆を動かしながら離したとき、先を細くのばす（はらい）。筆圧があるときは、筆圧で細くなるので足さない */
 	private flickFude(s: Stroke, t: number) {
-		const f = s.fude, v = Math.hypot(f.vx, f.vy);
-		if (s.pressure || v < 0.5 || t - f.moved > FUDE_STOP) return;
+		const f = s.fude, v = f.speed, dir = Math.hypot(f.dirX, f.dirY);
+		if (s.pressure || !dir || v < 0.5 || t - f.moved > FUDE_STOP) return;
 		const len = s.size * Math.min(2.4, 0.6 + v), step = Math.max(0.6, s.size * 0.02), w = f.w, { x, y, p } = s.last;
 		for (let d = step; d < len; d += step) {
 			f.w = w * (1 - Math.pow(d / len, 1.4));
-			this.stamp(s, x + (f.vx / v) * d, y + (f.vy / v) * d, p);
+			this.stamp(s, x + (f.dirX / dir) * d, y + (f.dirY / dir) * d, p);
 		}
 	}
 
