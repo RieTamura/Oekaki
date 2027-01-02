@@ -25,7 +25,7 @@ Draw pictures in Obsidian with watercolor, pencil and layers, and keep them in y
 1. Click the brush icon in the ribbon, or run the command `New drawing`.
    Choose a paper size (landscape, portrait, square, or custom from 100 to 4000 pixels per side) and click `Create`.
    A new `.oekaki` file is created in the folder set in the plugin settings (default: `Oekaki`), and the drawing screen opens.
-2. Choose a brush from the dropdown at the top of the tools, then draw. Your drawing is saved automatically.
+2. Click the brush button (the first tool) to choose a brush, then draw. If you are using another tool, such as the eraser, the button first takes you back to your last brush. Your drawing is saved automatically.
 3. Click `Save as image` to save a PNG with the same name, in the same folder.
    If a PNG with that name already exists, you are asked whether to overwrite it, save with another name, or cancel.
 4. Click an `.oekaki` file at any time to continue drawing.
@@ -53,7 +53,7 @@ Choose `Move` and drag to move the whole layer. To move only part of it, circle 
 
 - `Folder for drawings`: where new `.oekaki` files are created. PNG images are saved next to their `.oekaki` file.
 - `Default paper size`: the size selected first when you create a new drawing. Existing drawings keep their size.
-- `Tools to show`: choose which tools appear on the drawing screen. A tool that is turned off loses its button (or its place in the brush dropdown) and its shortcut key. At least one tool always stays on.
+- `Tools to show`: choose which tools appear on the drawing screen. A tool that is turned off loses its button (or its place in the brush list) and its shortcut key. At least one tool always stays on.
 
 ## About the `.oekaki` file
 

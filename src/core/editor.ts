@@ -68,7 +68,10 @@ export class OekakiEditor {
 	private tipEl: HTMLElement;
 	private toastEl: HTMLElement;
 	private toolBtns = new Map<ToolId, HTMLButtonElement>();
-	/** 筆のまとまり：今の筆のボタンと、種類を選ぶプルダウン */
+	/**
+	 * 筆のボタン。見た目は1つで、見えないプルダウンを上に重ねてある。
+	 * ほかの道具を使っているときに押すと最後に使った筆に戻り、筆のときに押すと種類を選べる
+	 */
 	private brushBox: HTMLElement;
 	private brushBtn: HTMLButtonElement;
 	private brushSel: HTMLSelectElement;
@@ -127,10 +130,13 @@ export class OekakiEditor {
 		/* 道具 */
 		const tools = h("nav", { cls: "oekaki-tools", attr: { "aria-label": tr().toolsLabel } }, body);
 		this.brushBox = h("div", { cls: "oekaki-brush" }, tools);
-		this.brushBtn = h("button", { cls: "oekaki-tool oekaki-brush-btn", attr: { type: "button" } }, this.brushBox);
-		this.brushBtn.addEventListener("click", () => this.setTool(this.S.brush));
-		const pickBox = h("div", { cls: "oekaki-brush-pick" }, this.brushBox);
-		this.brushSel = h("select", { cls: "oekaki-brush-select", attr: { "aria-label": tr().brushLabel, title: tr().brushLabel } }, pickBox);
+		this.brushSel = h("select", { cls: "oekaki-brush-select", attr: { "aria-label": tr().brushLabel } }, this.brushBox);
+		this.brushBtn = h("button", { cls: "oekaki-tool", attr: { type: "button" } }, this.brushBox);
+		this.brushBtn.addEventListener("click", (e) => {
+			this.setTool(this.S.brush);
+			// キーで押したとき（detail が 0）は、続けて種類を選べるようにプルダウンへ移る
+			if (e.detail === 0) this.brushSel.focus();
+		});
 		// マウスや指で選んだあとは、道具のキーがすぐ効くようにフォーカスを部品に戻す。
 		// キーで選んでいる間は残し、文字キーは筆の名前を探すのに使わせる（Ctrl+Z などは通す）
 		let byPointer = false;
@@ -442,13 +448,16 @@ export class OekakiEditor {
 
 	/** 筆のボタンとプルダウンを、今の筆に合わせる */
 	private syncBrush() {
-		const id = this.S.brush, T = TOOLS[id], title = tr().toolTitle(tr().tools[id].name, T.key.toUpperCase());
+		const id = this.S.brush, T = TOOLS[id], name = tr().tools[id].name, on = this.S.tool === id;
 		this.brushSel.value = id;
-		this.brushBtn.title = title;
-		this.brushBtn.setAttribute("aria-label", title);
-		this.brushBtn.setAttribute("aria-pressed", String(this.S.tool === id));
+		this.brushSel.title = this.brushBtn.title = tr().toolTitle(name, T.key.toUpperCase());
+		this.brushBox.classList.toggle("is-active", on);
+		this.brushSel.tabIndex = on ? 0 : -1;
+		this.brushBtn.tabIndex = on ? -1 : 0;
+		this.brushBtn.setAttribute("aria-pressed", String(on));
 		this.brushBtn.replaceChildren();
 		this.icon(h("span", { cls: "oekaki-tool-icon" }, this.brushBtn), T.icon);
+		h("span", { text: name }, this.brushBtn);
 	}
 
 	private setTool(t: ToolId) {
