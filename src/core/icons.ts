@@ -7,6 +7,9 @@ export type IconName =
 	| "pencil"
 	| "droplet"
 	| "spray-can"
+	| "highlighter"
+	| "pencil-line"
+	| "paintbrush"
 	| "circle-dashed"
 	| "eraser"
 	| "lasso"
@@ -35,6 +38,9 @@ const SHAPES: Record<IconName, Shape[]> = {
 		c(12, 12, 2.2), c(6, 8, 0.6), c(17, 6.5, 0.6), c(18.5, 14, 0.6),
 		c(7, 17, 0.6), c(12, 5, 0.6), c(12.5, 19, 0.6), c(4.5, 12.5, 0.6),
 	],
+	highlighter: [p("M9 11l-5 5v3h7l2-2"), p("M9 11l7-7 5 5-7 7z")],
+	"pencil-line": [p("M5 17l1.5-5L15 3.5l3.5 3.5L10 15.5z"), p("M4 21h16")],
+	paintbrush: [p("M10 12l8-8.5a1.8 1.8 0 0 1 2.5 2.5L12 14z"), p("M10 12c-3 0-4 2-4 4s-1 3-3 3.5c4 2 9 .5 9-5.5z")],
 	"circle-dashed": [c(12, 12, 8, { "stroke-dasharray": "2 2.6" }), c(12, 12, 4)],
 	eraser: [p("M8 20h12"), p("M4.5 14.5l8-8 6 6-6 6H8.5z"), p("M9 10l6 6")],
 	lasso: [

@@ -43,6 +43,7 @@
 }
 .oekaki-editor button:hover { border-color: var(--oekaki-sub); }
 .oekaki-editor button:focus-visible,
+.oekaki-editor select:focus-visible,
 .oekaki-editor input:focus-visible { outline: 3px solid var(--oekaki-acc); outline-offset: 2px; }
 .oekaki-editor button[aria-pressed="true"] { background: var(--oekaki-acc); color: var(--oekaki-acc-ink); border-color: var(--oekaki-acc); }
 .oekaki-editor button:disabled { opacity: 0.45; cursor: default; }
@@ -56,12 +57,20 @@
 .oekaki-btn-icon { display: inline-flex; }
 .oekaki-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 
-.oekaki-body { display: grid; grid-template-columns: 88px minmax(0, 1fr) 290px; min-height: 0; }
+.oekaki-body { display: grid; grid-template-columns: 104px minmax(0, 1fr) 290px; min-height: 0; }
 
 /* 道具 */
 .oekaki-tools { display: flex; flex-direction: column; gap: 6px; padding: 12px 8px; background: var(--oekaki-panel); border-right: 1px solid var(--oekaki-line); overflow: auto; }
 .oekaki-editor .oekaki-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 62px; flex: none; padding: 4px; font-size: 12px; border-radius: 12px; }
 .oekaki-editor .oekaki-tool[hidden] { display: none; }
+.oekaki-brush { display: flex; flex-direction: column; gap: 4px; flex: none; padding-bottom: 10px; margin-bottom: 4px; border-bottom: 1px solid var(--oekaki-line); }
+.oekaki-brush[hidden] { display: none; }
+.oekaki-editor .oekaki-brush-btn { height: 48px; }
+/* 種類を選ぶプルダウン。矢印は自分で描き、Obsidian の中でも外でも同じ見た目にする */
+.oekaki-brush-pick { position: relative; }
+.oekaki-brush-pick::after { content: ""; position: absolute; right: 9px; top: 50%; width: 6px; height: 6px; border-right: 1.5px solid var(--oekaki-sub); border-bottom: 1.5px solid var(--oekaki-sub); transform: translateY(-70%) rotate(45deg); pointer-events: none; }
+.oekaki-editor .oekaki-brush-select { appearance: none; -webkit-appearance: none; width: 100%; height: 34px; margin: 0; padding: 0 18px 0 7px; font: inherit; font-size: 12px; color: var(--oekaki-ink); background: var(--oekaki-panel); border: 1px solid var(--oekaki-line); border-radius: 10px; box-shadow: none; cursor: pointer; }
+.oekaki-editor .oekaki-brush-select:hover { border-color: var(--oekaki-sub); }
 .oekaki-tool-icon { display: inline-flex; }
 .oekaki-tool .oekaki-icon { width: 24px; height: 24px; stroke-width: 1.8; }
 
@@ -149,6 +158,10 @@
 	.oekaki-body { display: block; overflow: auto; }
 	.oekaki-tools { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--oekaki-line); padding: 8px; }
 	.oekaki-editor .oekaki-tool { width: 66px; height: 56px; }
+	.oekaki-brush { flex-direction: row; padding: 0 8px 0 0; margin: 0 2px 0 0; border-bottom: 0; border-right: 1px solid var(--oekaki-line); }
+	.oekaki-editor .oekaki-brush-btn { width: 52px; height: 56px; }
+	/* 16px より小さいと、iPhone で選ぶときに画面が拡大されることがある */
+	.oekaki-editor .oekaki-brush-select { width: 128px; height: 56px; font-size: 16px; }
 	.oekaki-main { padding: 10px; min-height: auto; }
 	.oekaki-stage-box { flex: none; container-type: normal; display: block; }
 	/* 縦長の紙でも、全体が画面に入る高さまでにする */

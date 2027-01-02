@@ -21,7 +21,7 @@ export {
 	type PaperId,
 	type PaperSize,
 } from "./paper";
-export { mergeSettings, visibleTools, DEFAULT_SETTINGS, TOOL_ORDER, TOOLS, type ToolSettings, type ToolId } from "./tools";
+export { mergeSettings, visibleTools, BRUSHES, DEFAULT_SETTINGS, TOOL_ORDER, TOOLS, type ToolSettings, type ToolId } from "./tools";
 export type { IconName } from "./icons";
 export type { DomFactory } from "./dom";
 export { setLocale, t, type Locale, type Messages } from "./i18n";
