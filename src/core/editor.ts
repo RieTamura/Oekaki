@@ -6,7 +6,7 @@ import { MAX_LAYERS, OekakiFormatError, FORMAT_VERSION, type OekakiDocument } fr
 import { t as tr } from "./i18n";
 import { builtinIcon, type IconName } from "./icons";
 import { PAPER_SIZES, type PaperSize } from "./paper";
-import { mergeSettings, SIZE_MAX, SIZE_MIN, SWATCHES, TOOL_ORDER, TOOLS, visibleTools, type ToolId, type ToolSettings } from "./tools";
+import { BRUSHES, mergeSettings, SIZE_MAX, SIZE_MIN, SWATCHES, TOOL_ORDER, TOOLS, visibleTools, type ToolId, type ToolSettings } from "./tools";
 
 const MAX_UNDO = 40;
 /** 取り消し用に残す画像の、合計の画素数の上限。1500×1000 の紙で、絵全体を動かして40回取り消せる広さ */
@@ -68,6 +68,13 @@ export class OekakiEditor {
 	private tipEl: HTMLElement;
 	private toastEl: HTMLElement;
 	private toolBtns = new Map<ToolId, HTMLButtonElement>();
+	/**
+	 * 筆のボタン。見た目は1つで、見えないプルダウンを上に重ねてある。
+	 * ほかの道具を使っているときに押すと最後に使った筆に戻り、筆のときに押すと種類を選べる
+	 */
+	private brushBox: HTMLElement;
+	private brushBtn: HTMLButtonElement;
+	private brushSel: HTMLSelectElement;
 	/** 並べている道具 */
 	private shown: ToolId[] = TOOL_ORDER;
 	private undoBtn: HTMLButtonElement;
@@ -122,7 +129,30 @@ export class OekakiEditor {
 
 		/* 道具 */
 		const tools = h("nav", { cls: "oekaki-tools", attr: { "aria-label": tr().toolsLabel } }, body);
+		this.brushBox = h("div", { cls: "oekaki-brush" }, tools);
+		this.brushSel = h("select", { cls: "oekaki-brush-select", attr: { "aria-label": tr().brushLabel } }, this.brushBox);
+		this.brushBtn = h("button", { cls: "oekaki-tool", attr: { type: "button" } }, this.brushBox);
+		this.brushBtn.addEventListener("click", (e) => {
+			this.setTool(this.S.brush);
+			// キーで押したとき（detail が 0）は、続けて種類を選べるようにプルダウンへ移る
+			if (e.detail === 0) this.brushSel.focus();
+		});
+		// マウスや指で選んだあとは、道具のキーがすぐ効くようにフォーカスを部品に戻す。
+		// 一覧が開いている間と、キーで選んでいる間は、文字キーを筆の名前を探すのに使わせる（Ctrl+Z などは通す）。
+		// 押して開いたあと何も選ばずに閉じたときは、選び直しの知らせが来ないので、道具のキーをそのまま通す
+		let byPointer = false;
+		this.brushSel.addEventListener("pointerdown", () => (byPointer = true));
+		this.brushSel.addEventListener("keydown", (e) => {
+			if (/^(Arrow|Page|Home|End)/.test(e.key)) byPointer = false;
+			if (!e.ctrlKey && !e.metaKey && !e.altKey && (!byPointer || isOpen(this.brushSel))) e.stopPropagation();
+		});
+		this.brushSel.addEventListener("blur", () => (byPointer = false));
+		this.brushSel.addEventListener("change", () => {
+			this.setTool(this.brushSel.value as ToolId);
+			if (byPointer) this.focus();
+		});
 		for (const id of TOOL_ORDER) {
+			if (BRUSHES.includes(id)) continue;
 			const t = TOOLS[id], name = tr().tools[id].name;
 			const b = h("button", { cls: "oekaki-tool", attr: { type: "button", title: tr().toolTitle(name, t.key.toUpperCase()) } }, tools);
 			this.icon(h("span", { cls: "oekaki-tool-icon" }, b), t.icon);
@@ -409,10 +439,32 @@ export class OekakiEditor {
 		this.shown = visibleTools(hidden);
 		for (const [id, b] of this.toolBtns) b.hidden = !this.shown.includes(id);
 		if (!this.shown.includes(this.S.tool)) this.S.tool = this.shown[0];
+		const brushes = this.shown.filter((id) => BRUSHES.includes(id));
+		this.brushBox.hidden = !brushes.length;
+		this.brushSel.replaceChildren();
+		for (const id of brushes) h("option", { text: tr().tools[id].name, attr: { value: id } }, this.brushSel);
+		if (brushes.length && !brushes.includes(this.S.brush)) this.S.brush = brushes[0];
+		if (BRUSHES.includes(this.S.tool)) this.S.brush = this.S.tool;
+		this.syncBrush();
+	}
+
+	/** 筆のボタンとプルダウンを、今の筆に合わせる */
+	private syncBrush() {
+		const id = this.S.brush, T = TOOLS[id], name = tr().tools[id].name, on = this.S.tool === id;
+		this.brushSel.value = id;
+		this.brushSel.title = this.brushBtn.title = tr().toolTitle(name, T.key.toUpperCase());
+		this.brushBox.classList.toggle("is-active", on);
+		this.brushSel.tabIndex = on ? 0 : -1;
+		this.brushBtn.tabIndex = on ? -1 : 0;
+		this.brushBtn.setAttribute("aria-pressed", String(on));
+		this.brushBtn.replaceChildren();
+		this.icon(h("span", { cls: "oekaki-tool-icon" }, this.brushBtn), T.icon);
+		h("span", { text: name }, this.brushBtn);
 	}
 
 	private setTool(t: ToolId) {
 		this.S.tool = t;
+		if (BRUSHES.includes(t)) this.S.brush = t;
 		this.syncTool();
 		this.settingsChanged();
 	}
@@ -420,6 +472,7 @@ export class OekakiEditor {
 	private syncTool() {
 		const t = this.S.tool, T = tr().tools[t];
 		for (const [id, b] of this.toolBtns) b.setAttribute("aria-pressed", String(id === t));
+		this.syncBrush();
 		this.toolNameEl.textContent = tr().toolSettings(T.name);
 		this.tipEl.textContent = T.tip;
 		if (t !== "lasso" && t !== "move") this.clearSel();
@@ -657,6 +710,7 @@ export class OekakiEditor {
 			x: ((e.clientX - r.left) * this.W) / r.width,
 			y: ((e.clientY - r.top) * this.H) / r.height,
 			p: pen ? (e.pressure > 0 ? e.pressure : 0.5) : 1,
+			t: e.timeStamp,
 		};
 	}
 
@@ -687,7 +741,7 @@ export class OekakiEditor {
 			bx.clearRect(0, 0, this.W, this.H);
 			bx.drawImage(this.active.canvas, 0, 0);
 			const t = this.S.tool;
-			const s = this.brush.begin(this.active, t, { color: this.S.color, size: this.S.size[t], op: this.S.opacity[t] / 100 }, p, e.pointerType === "pen" && this.S.pressure);
+			const s = this.brush.begin(this.active, t, { color: this.S.color, size: this.S.size[t], op: this.S.opacity[t] / 100, scale: this.W / this.rect.width }, p, e.pointerType === "pen" && this.S.pressure);
 			setVar(this.preview, "--oekaki-layer-opacity", s.previewOpacity);
 			this.stroke = { ...s, pid: e.pointerId };
 		});
@@ -714,7 +768,7 @@ export class OekakiEditor {
 			if (!this.stroke || e.pointerId !== this.stroke.pid) return;
 			const s = this.stroke;
 			this.stroke = null;
-			const b = this.brush.finish(s);
+			const b = this.brush.finish(s, e.type === "pointercancel" ? null : e.timeStamp);
 			setVar(this.preview, "--oekaki-layer-opacity", 1);
 			this.thumb(s.L);
 			this.push({ t: "px", L: s.L, box: b, before: crop(this.before, b), after: crop(s.L.canvas, b) });
@@ -891,6 +945,15 @@ export class OekakiEditor {
 			this.syncTool();
 			this.settingsChanged();
 		}
+	}
+}
+
+/** プルダウンの一覧が開いているか。分からない古いブラウザでは、閉じているとみなす */
+function isOpen(sel: HTMLSelectElement): boolean {
+	try {
+		return sel.matches(":open");
+	} catch {
+		return false;
 	}
 }
 

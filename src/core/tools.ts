@@ -1,6 +1,6 @@
 import type { IconName } from "./icons";
 
-export type ToolId = "pen" | "pencil" | "water" | "air" | "blur" | "eraser" | "lasso" | "move" | "pick";
+export type ToolId = "pen" | "pencil" | "water" | "air" | "marker" | "crayon" | "fude" | "blur" | "eraser" | "lasso" | "move" | "pick";
 
 export interface ToolDef {
 	/** キーボードで選ぶときのキー */
@@ -10,13 +10,19 @@ export interface ToolDef {
 	spacing?: number;
 	/** 一筆を下書き用のキャンバスにためてから、最後にまとめて描く */
 	buffered?: boolean;
+	/** 色を塗る筆。画面では1つのプルダウンにまとめる */
+	brush?: boolean;
 }
 
 export const TOOLS: Record<ToolId, ToolDef> = {
-	pen: { key: "1", icon: "pen", spacing: 0.12, buffered: true },
-	pencil: { key: "2", icon: "pencil", spacing: 0.25, buffered: true },
-	water: { key: "3", icon: "droplet", spacing: 0.2, buffered: true },
-	air: { key: "4", icon: "spray-can", spacing: 0.12 },
+	pen: { key: "1", icon: "pen", spacing: 0.12, buffered: true, brush: true },
+	pencil: { key: "2", icon: "pencil", spacing: 0.25, buffered: true, brush: true },
+	water: { key: "3", icon: "droplet", spacing: 0.2, buffered: true, brush: true },
+	air: { key: "4", icon: "spray-can", spacing: 0.12, brush: true },
+	// 5 は前から「ぼかし」なので、あとから足した筆は 6 から
+	marker: { key: "6", icon: "highlighter", spacing: 0.08, buffered: true, brush: true },
+	crayon: { key: "7", icon: "pencil-line", spacing: 0.2, buffered: true, brush: true },
+	fude: { key: "8", icon: "paintbrush", spacing: 0.05, buffered: true, brush: true },
 	blur: { key: "5", icon: "circle-dashed", spacing: 0.3 },
 	eraser: { key: "e", icon: "eraser", spacing: 0.15 },
 	lasso: { key: "l", icon: "lasso" },
@@ -25,6 +31,9 @@ export const TOOLS: Record<ToolId, ToolDef> = {
 };
 
 export const TOOL_ORDER = Object.keys(TOOLS) as ToolId[];
+
+/** プルダウンにまとめる筆 */
+export const BRUSHES = TOOL_ORDER.filter((id) => TOOLS[id].brush);
 
 /** 並べる道具。知らない名前は無視し、全部かくれてしまうときは全部見せる */
 export function visibleTools(hidden: unknown): ToolId[] {
@@ -35,6 +44,8 @@ export function visibleTools(hidden: unknown): ToolId[] {
 /** 描き手の好み。絵そのものではないので、編集用ファイルには入れない */
 export interface ToolSettings {
 	tool: ToolId;
+	/** 最後に使った筆。消しゴムなどから戻るときに使う */
+	brush: ToolId;
 	color: string;
 	/** ペンタブの筆圧を使う */
 	pressure: boolean;
@@ -44,10 +55,11 @@ export interface ToolSettings {
 
 export const DEFAULT_SETTINGS: ToolSettings = {
 	tool: "water",
+	brush: "water",
 	color: "#7fb2de",
 	pressure: true,
-	size: { pen: 6, pencil: 5, water: 60, air: 110, blur: 50, eraser: 36, lasso: 1, move: 1, pick: 1 },
-	opacity: { pen: 100, pencil: 85, water: 60, air: 45, blur: 70, eraser: 100, lasso: 100, move: 100, pick: 100 },
+	size: { pen: 6, pencil: 5, water: 60, air: 110, marker: 40, crayon: 26, fude: 40, blur: 50, eraser: 36, lasso: 1, move: 1, pick: 1 },
+	opacity: { pen: 100, pencil: 85, water: 60, air: 45, marker: 50, crayon: 90, fude: 100, blur: 70, eraser: 100, lasso: 100, move: 100, pick: 100 },
 };
 
 export const SIZE_MIN = 1;
@@ -73,8 +85,11 @@ export function mergeSettings(saved?: Partial<ToolSettings> | null): ToolSetting
 		size[id] = pickNum(s.size, id, d.size[id], SIZE_MIN, SIZE_MAX);
 		opacity[id] = pickNum(s.opacity, id, d.opacity[id], 5, 100);
 	}
+	const tool = s.tool && s.tool in TOOLS ? s.tool : d.tool;
+	const brush = [tool, s.brush].find((id) => id && BRUSHES.includes(id)) ?? d.brush;
 	return {
-		tool: s.tool && s.tool in TOOLS ? s.tool : d.tool,
+		tool,
+		brush,
 		color: typeof s.color === "string" && /^#[0-9a-f]{6}$/i.test(s.color) ? s.color.toLowerCase() : d.color,
 		pressure: typeof s.pressure === "boolean" ? s.pressure : d.pressure,
 		size,

@@ -62,6 +62,17 @@
 .oekaki-tools { display: flex; flex-direction: column; gap: 6px; padding: 12px 8px; background: var(--oekaki-panel); border-right: 1px solid var(--oekaki-line); overflow: auto; }
 .oekaki-editor .oekaki-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 62px; flex: none; padding: 4px; font-size: 12px; border-radius: 12px; }
 .oekaki-editor .oekaki-tool[hidden] { display: none; }
+/* 筆のボタン。見えないプルダウンを上に重ね、筆を使っているときだけ押せるようにする */
+.oekaki-brush { position: relative; flex: none; }
+.oekaki-brush[hidden] { display: none; }
+.oekaki-brush .oekaki-tool { width: 100%; white-space: nowrap; }
+.oekaki-brush::after { content: ""; position: absolute; right: 10px; top: 16px; width: 6px; height: 6px; border-right: 1.5px solid var(--oekaki-sub); border-bottom: 1.5px solid var(--oekaki-sub); transform: rotate(45deg); pointer-events: none; }
+.oekaki-brush.is-active::after { border-color: var(--oekaki-acc-ink); }
+/* 文字が 16px より小さいと、iPhone で選ぶときに画面が拡大されることがある */
+.oekaki-editor .oekaki-brush-select { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; padding: 0; font: inherit; font-size: 16px; color: var(--oekaki-ink); background: var(--oekaki-panel); border: 0; opacity: 0; cursor: pointer; pointer-events: none; }
+.oekaki-editor .oekaki-brush.is-active .oekaki-brush-select { pointer-events: auto; }
+.oekaki-editor .oekaki-brush-select:hover + .oekaki-tool { border-color: var(--oekaki-sub); }
+.oekaki-editor .oekaki-brush-select:focus-visible + .oekaki-tool { outline: 3px solid var(--oekaki-acc); outline-offset: 2px; }
 .oekaki-tool-icon { display: inline-flex; }
 .oekaki-tool .oekaki-icon { width: 24px; height: 24px; stroke-width: 1.8; }
 
@@ -149,6 +160,7 @@
 	.oekaki-body { display: block; overflow: auto; }
 	.oekaki-tools { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--oekaki-line); padding: 8px; }
 	.oekaki-editor .oekaki-tool { width: 66px; height: 56px; }
+	.oekaki-editor .oekaki-brush .oekaki-tool { width: 84px; }
 	.oekaki-main { padding: 10px; min-height: auto; }
 	.oekaki-stage-box { flex: none; container-type: normal; display: block; }
 	/* 縦長の紙でも、全体が画面に入る高さまでにする */

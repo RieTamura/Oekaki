@@ -14,7 +14,7 @@ export interface Layer {
 	thumb?: HTMLCanvasElement;
 }
 
-export interface Pt { x: number; y: number; /** 筆圧 0〜1 */ p: number }
+export interface Pt { x: number; y: number; /** 筆圧 0〜1 */ p: number; /** 時刻（ミリ秒）。毛筆の速さに使う */ t?: number }
 export interface Box { x: number; y: number; w: number; h: number }
 
 export function mk(w: number, h: number): HTMLCanvasElement {
@@ -100,26 +100,29 @@ function grain(f: (n: number) => number): HTMLCanvasElement {
 	x.putImageData(id, 0, 0);
 	return c;
 }
-let grains: { pencil: HTMLCanvasElement; water: HTMLCanvasElement; paper: HTMLCanvasElement } | null = null;
+let grains: { pencil: HTMLCanvasElement; crayon: HTMLCanvasElement; water: HTMLCanvasElement; paper: HTMLCanvasElement } | null = null;
 function getGrains() {
 	return (grains ??= {
 		pencil: grain((n) => (n - 0.28) * 1.9),
+		crayon: grain((n) => (n - 0.36) * 3),
 		water: grain((n) => 0.7 + 0.3 * n),
 		paper: grain((n) => Math.max(0, n - 0.55) * 2),
 	});
 }
 const tints = new Map<string, CanvasPattern>();
-function pencilPat(ctx: CanvasRenderingContext2D, col: string): CanvasPattern {
-	let pat = tints.get(col);
+/** 色をつけた、紙の目の模様 */
+function grainPat(ctx: CanvasRenderingContext2D, kind: "pencil" | "crayon", col: string): CanvasPattern {
+	const key = kind + col;
+	let pat = tints.get(key);
 	if (!pat) {
 		const c = mk(NS, NS), x = ctx2d(c);
 		x.fillStyle = col;
 		x.fillRect(0, 0, NS, NS);
 		x.globalCompositeOperation = "destination-in";
-		x.drawImage(getGrains().pencil, 0, 0);
+		x.drawImage(getGrains()[kind], 0, 0);
 		pat = ctx.createPattern(c, "repeat") ?? undefined;
 		if (!pat) throw new Error(t().pencilFailed);
-		tints.set(col, pat);
+		tints.set(key, pat);
 	}
 	return pat;
 }
@@ -148,6 +151,31 @@ export function drawPaper(canvas: HTMLCanvasElement, texture: boolean): void {
 }
 
 /* ---------- 筆 ---------- */
+/** 毛筆の速さと太さ。速さは画面のピクセル毎ミリ秒 */
+interface Fude {
+	/** ならした速さ。向きは見ないので、往復しても打ち消し合わない */
+	speed: number;
+	/** まだ速さに入れていない、進んだ長さ */
+	dist: number;
+	/** 直前に動いた向き。「はらい」をのばす向きに使う */
+	dirX: number;
+	dirY: number;
+	/** 最後に速さを測った時刻 */
+	t: number;
+	/** 最後に動いた時刻 */
+	moved: number;
+	/** 今の太さ 0〜1 */
+	w: number;
+}
+
+/** 毛筆の太さ（0〜1）。ゆっくりなら太く、速いほど細い */
+export function fudeWidth(speed: number): number {
+	return 0.22 + 0.78 / (1 + Math.pow(speed / 0.9, 1.6));
+}
+
+/** これより長く止まってから離したら「とめ」にする（ミリ秒） */
+const FUDE_STOP = 60;
+
 export interface Stroke {
 	L: Layer;
 	tool: ToolId;
@@ -160,6 +188,10 @@ export interface Stroke {
 	last: Pt;
 	rest: number;
 	box: [number, number, number, number];
+	/** 画面の1ピクセルが、紙の何ピクセルか */
+	scale: number;
+	/** 毛筆の今の状態 */
+	fude: Fude;
 	/** 一筆のあいだ、下書き用キャンバスに付ける透明度 */
 	previewOpacity: number;
 }
@@ -208,11 +240,13 @@ export class Brush {
 		this.pctx = ctx2d(preview);
 	}
 
-	begin(L: Layer, tool: ToolId, o: { color: string; size: number; op: number }, p: Pt, pressure: boolean): Stroke {
+	begin(L: Layer, tool: ToolId, o: { color: string; size: number; op: number; scale: number }, p: Pt, pressure: boolean): Stroke {
 		const T = TOOLS[tool];
 		const s: Stroke = {
 			L, tool, color: o.color, size: o.size, op: o.op, pressure,
 			last: p, rest: 0, box: [p.x, p.y, p.x, p.y],
+			scale: o.scale,
+			fude: { speed: 0, dist: 0, dirX: 0, dirY: 0, t: p.t ?? 0, moved: p.t ?? 0, w: 0.55 },
 			previewOpacity: T.buffered ? (tool === "water" ? 0.6 : 1) * o.op * L.opacity : 1,
 		};
 		this.pctx.clearRect(0, 0, this.preview.width, this.preview.height);
@@ -223,19 +257,58 @@ export class Brush {
 	move(s: Stroke, p: Pt): void {
 		const l = s.last, dx = p.x - l.x, dy = p.y - l.y, d = Math.hypot(dx, dy);
 		const sp = Math.max(0.6, (s.size / 2) * (TOOLS[s.tool].spacing ?? 0.2));
+		if (s.tool === "fude") this.trackFude(s, p, dx, dy);
 		let acc = s.rest, pos = 0;
 		while (pos + (sp - acc) <= d) {
 			pos += sp - acc;
 			acc = 0;
 			const k = pos / d;
+			if (s.tool === "fude") this.easeFude(s, sp);
 			this.stamp(s, l.x + dx * k, l.y + dy * k, l.p + (p.p - l.p) * k);
 		}
 		s.rest = acc + (d - pos);
 		s.last = p;
 	}
 
-	/** 一筆を終えてレイヤーに描き込み、描き変わった範囲を返す */
-	finish(s: Stroke): Box {
+	/** 毛筆の速さを測る。細かい動きはまとめてから測り、急に変わらないようにならす */
+	private trackFude(s: Stroke, p: Pt, dx: number, dy: number) {
+		const f = s.fude, now = p.t ?? f.t;
+		const d = Math.hypot(dx, dy) / s.scale;
+		if (d) {
+			// 直前の数ピクセルの向きだけを残す（手ぶれはならし、折り返しにはすぐ追いつく）
+			const keep = Math.exp(-d / 6);
+			f.dirX = f.dirX * keep + dx / s.scale;
+			f.dirY = f.dirY * keep + dy / s.scale;
+			f.dist += d;
+			f.moved = now;
+		}
+		const dt = now - f.t;
+		if (dt < 8) return;
+		f.speed += (f.dist / dt - f.speed) * (1 - Math.exp(-dt / 30));
+		f.dist = 0;
+		f.t = now;
+	}
+
+	/** 毛筆の太さを、進んだ分だけ今の速さに合う太さへ近づける */
+	private easeFude(s: Stroke, step: number) {
+		const f = s.fude;
+		f.w += (fudeWidth(f.speed) - f.w) * (1 - Math.exp(-step / (s.size * 0.5)));
+	}
+
+	/** 毛筆を動かしながら離したとき、先を細くのばす（はらい）。筆圧があるときは、筆圧で細くなるので足さない */
+	private flickFude(s: Stroke, t: number) {
+		const f = s.fude, v = f.speed, dir = Math.hypot(f.dirX, f.dirY);
+		if (s.pressure || !dir || v < 0.5 || t - f.moved > FUDE_STOP) return;
+		const len = s.size * Math.min(2.4, 0.6 + v), step = Math.max(0.6, s.size * 0.02), w = f.w, { x, y, p } = s.last;
+		for (let d = step; d < len; d += step) {
+			f.w = w * (1 - Math.pow(d / len, 1.4));
+			this.stamp(s, x + (f.dirX / dir) * d, y + (f.dirY / dir) * d, p);
+		}
+	}
+
+	/** 一筆を終えてレイヤーに描き込み、描き変わった範囲を返す。t は離した時刻（途中で打ち切られたときは null） */
+	finish(s: Stroke, t: number | null): Box {
+		if (s.tool === "fude" && t !== null) this.flickFude(s, t);
 		const T = s.tool, c = s.L.ctx, preview = this.preview;
 		let bx: Box;
 		if (T === "water") {
@@ -280,7 +353,7 @@ export class Brush {
 		} else if (T === "pencil") {
 			r = Math.max(0.6, (s.size / 2) * (0.55 + 0.45 * pr));
 			pctx.globalAlpha = 0.1 + 0.5 * pr;
-			pctx.fillStyle = pencilPat(pctx, s.color);
+			pctx.fillStyle = grainPat(pctx, "pencil", s.color);
 			pctx.beginPath(); pctx.arc(x, y, r, 0, 7); pctx.fill();
 		} else if (T === "water") {
 			r = Math.max(2, (s.size / 2) * (0.45 + 0.55 * pr));
@@ -295,6 +368,25 @@ export class Brush {
 			c.fillStyle = g;
 			c.fillRect(x - r, y - r, 2 * r, 2 * r);
 			c.globalAlpha = 1;
+		} else if (T === "marker") {
+			// 平たい筆先。横に引くと太く、縦に引くと細い
+			r = Math.max(1, s.size / 2);
+			const a = -1.2, hx = Math.cos(a) * r * 0.8, hy = Math.sin(a) * r * 0.8;
+			pctx.globalAlpha = 1;
+			pctx.strokeStyle = s.color;
+			pctx.lineCap = "round";
+			pctx.lineWidth = r * 0.4;
+			pctx.beginPath(); pctx.moveTo(x - hx, y - hy); pctx.lineTo(x + hx, y + hy); pctx.stroke();
+		} else if (T === "crayon") {
+			r = Math.max(1, (s.size / 2) * (0.7 + 0.3 * pr));
+			pctx.globalAlpha = 0.15 + 0.4 * pr;
+			pctx.fillStyle = grainPat(pctx, "crayon", s.color);
+			blob(pctx, x, y, r * 0.9);
+		} else if (T === "fude") {
+			r = Math.max(0.4, (s.size / 2) * s.fude.w * (0.1 + 0.9 * pr));
+			pctx.globalAlpha = 1;
+			pctx.fillStyle = s.color;
+			pctx.beginPath(); pctx.ellipse(x, y, r, r * 0.78, 0.8, 0, 7); pctx.fill();
 		} else if (T === "eraser") {
 			r = Math.max(1, (s.size / 2) * (0.4 + 0.6 * pr));
 			const g = c.createRadialGradient(x, y, 0, x, y, r);
